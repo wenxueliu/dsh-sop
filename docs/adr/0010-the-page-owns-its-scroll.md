@@ -20,3 +20,5 @@ The Pipelines page is not an iframe: it renders into the Host's main panel, and 
 **Guarded twice, because this failed silently once.** `tests/client-shell.spec.ts` asserts the rules themselves (no browser, runs in `pnpm test`), and `scripts/ui-check.mjs` mounts the real page inside a frame that clips exactly like the Host's, then measures the contract: the page scrolls by assignment and by a real touch drag, a stacked row carries every label, a coarse-pointer control is 40px on a 48px target. That check is `pnpm test:ui`; it skips, loudly, when no Chrome or `puppeteer-core` is present rather than pretending to pass.
 
 **Consequence for anyone touching the sheet:** a surface that does not fill its frame and scroll itself is a bug even when it looks right in a tall screenshot — screenshots do not scroll.
+
+**The report behind this decision is `issue/0001-the-page-could-not-scroll-on-a-phone.md`**: the symptom as the user hit it, the measurements, the fix and the commits. Decisions live here; incidents live there.

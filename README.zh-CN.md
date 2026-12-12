@@ -533,9 +533,12 @@ pnpm install
 pnpm build       # tsc（宿主）+ esbuild（浏览器 bundle）
 pnpm typecheck   # 宿主、客户端、测试三个 program
 pnpm test        # vitest：调度器、目录、路由、DAG 布局、wire 解析，以及渲染出的页面
+pnpm test:ui     # 真浏览器：页面能滚、手机端重排、触控目标够大
 ```
 
 测试会在 jsdom 里挂载页面并断言 DOM，因此改坏图或文案是测试失败，而不是只有截图才看得出来。`tests/render.spec.tsx` 与 `tests/pages.spec.tsx` 会打桩 UI primitives 包（它引用了 Node 加载不了的 CSS module 与 peer 包），断言结构与本地化文案。
+
+**布局在 jsdom 里断言不了**：vitest 把所有样式表都打了桩，jsdom 也不做真正的排版。那一半由 `pnpm test:ui` 覆盖——它构建 `tests/ui/harness.tsx`，把真实页面挂进一个和宿主一样会裁切、定高的框里，再用 Chrome（`puppeteer-core` + 系统 Chrome，可用 `CHROME_PATH` 覆盖）去量。缺浏览器或包时它会打印说明并跳过，绝不假装通过。它守的契约是 `docs/adr/0010-the-page-owns-its-scroll.md`，引出这条契约的报告是 `issue/0001-the-page-could-not-scroll-on-a-phone.md`。
 
 ### 文档里的图
 

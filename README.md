@@ -537,9 +537,12 @@ pnpm install
 pnpm build       # tsc (host) + esbuild (browser bundle)
 pnpm typecheck   # host, client, and test programs
 pnpm test        # vitest: scheduler, catalog, routes, DAG layout, wire parsing, and rendered pages
+pnpm test:ui     # a real browser: the page scrolls, the phone restacks, touch targets grow
 ```
 
 The test suite mounts the pages in jsdom and asserts on the DOM, so a change that breaks the graph or the copy fails a test rather than only a screenshot. `tests/render.spec.tsx` and `tests/pages.spec.tsx` stub the UI primitives package (it imports CSS modules and peer packages Node cannot load) and assert on structure and localized copy.
+
+Layout cannot be asserted there: vitest stubs every stylesheet, and jsdom does not lay anything out. `pnpm test:ui` covers that half — it builds `tests/ui/harness.tsx`, mounts the real page inside a frame that clips exactly like the Host's, and measures it in Chrome through `puppeteer-core` (system Chrome; `CHROME_PATH` overrides). It skips with a message, never silently, when the browser or the package is missing. The contract it guards is `docs/adr/0010-the-page-owns-its-scroll.md`; the report that led to it is `issue/0001-the-page-could-not-scroll-on-a-phone.md`.
 
 ### The diagrams
 
