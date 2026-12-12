@@ -157,7 +157,7 @@ After that, every new article is a run, not a new template, with that run's inpu
 | In conversation | Ask "how is the pipeline going?" | The agent reads `pipeline_run` `get` and reports each task's status and output |
 | Session header | Click the `2/3` entry at the top right | Opens the sidebar panel; the second button jumps to the Pipelines page |
 | Sidebar panel | The "Pipelines" tab, newest run first | Per run: `template vN`, status, `done/total`, elapsed, and its **DAG**; per task: status glyph, title, duration, error, output behind a disclosure |
-| Pipelines page | The sidebar's Pipelines icon | Every template as a DAG with its versions, and every run as a DAG with live state, task table, and parameters |
+| Pipelines page | The sidebar's Pipelines icon | Every template as a sheet index, each opening as a DAG with its versions; every run as a plan with live state, task table, and parameters |
 
 To stop mid-run, say "abort that run". The agent calls `pipeline_run` with `action: "abort"`; remaining tasks are recorded as skipped.
 

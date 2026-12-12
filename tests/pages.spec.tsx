@@ -322,6 +322,12 @@ describe('RunsView', () => {
     expect(text).toContain(en['runs.params'])
     expect(text).toContain('"topic": "cooling"')
     expect(text).toContain('notes')
+
+    // Every cell carries the column it belongs to, so a phone can restack the row
+    // rather than ask the reader to drag the table sideways.
+    const cells = [...container.querySelectorAll('.dsh-pipeline-table tbody td')]
+    expect(cells.length).toBeGreaterThan(0)
+    expect(cells.every(cell => (cell.getAttribute('data-label') ?? '') !== '')).toBe(true)
   })
 
   it('reports a run that left the catalog', async () => {
