@@ -1,8 +1,8 @@
 /**
  * Right-sidebar body: every pipeline run of the Session, newest first, each
- * drawn as its DAG with per-task state. State arrives through the `pipeline`
- * projection, which the host pushes on each record, so no polling reaches the
- * server.
+ * drawn as its own sheet with per-node state. State arrives through the
+ * `pipeline` projection, which the host pushes on each record, so no polling
+ * reaches the server.
  * @module dsh-pipeline/client/PipelinePanel
  */
 
@@ -13,11 +13,11 @@ import { DagGraph } from './DagGraph.tsx'
 import type { DagGraphTask } from './DagGraph.tsx'
 import { instanceGroups } from './groups.ts'
 import { fill } from './locales.ts'
-import type { RunView, TaskStatus, TaskView } from './wire.ts'
+import type { RunView, TaskView } from './wire.ts'
 import { displayRunStatus, readPipelineView } from './wire.ts'
-import { elapsed } from './ui.tsx'
+import { StatusMark, elapsed } from './ui.tsx'
 
-const UNKNOWN_DURATION = '–'
+const UNKNOWN_DURATION = '∅'
 
 /**
  * The state one run is in, as the panel should say it.
@@ -76,7 +76,9 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
               >
                 <span className="dsh-pipeline-chevron" aria-hidden>{expanded ? '▾' : '▸'}</span>
                 <span className="dsh-pipeline-runTitle">
-                  {run.templateId} <span className="dsh-pipeline-duration">{fill(t('run.version'), { version: run.templateVersion })}</span>
+                  {run.templateId}
+                  {' '}
+                  <span className="dsh-pipeline-duration dsh-pipeline-mono">{fill(t('run.version'), { version: run.templateVersion })}</span>
                   {run.resumedFrom === undefined
                     ? null
                     : (
@@ -86,9 +88,12 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
                     )}
                 </span>
                 <span className="dsh-pipeline-runMeta">
-                  <span className="dsh-pipeline-status" data-status={status}>{t(`run.status.${status}`)}</span>
-                  <span>{fill(t('run.progress'), { done, total: run.tasks.length })}</span>
-                  <span className="dsh-pipeline-duration">
+                  <span className="dsh-pipeline-status" data-status={status}>
+                    <StatusMark status={status} />
+                    {t(`run.status.${status}`)}
+                  </span>
+                  <span className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total: run.tasks.length })}</span>
+                  <span className="dsh-pipeline-duration dsh-pipeline-mono">
                     {elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}
                   </span>
                 </span>
@@ -103,12 +108,14 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
                       exportName={run.runId}
                       selected={selected[run.runId]}
                       onSelect={id => { setSelected(previous => ({ ...previous, [run.runId]: id })) }}
+                      compact
                     />
                     {(run.gates ?? []).map(gate => (
                       <p key={gate.taskId} className="dsh-pipeline-gate">
-                        <span>⏸ {t('task.gateOpen')}</span>
+                        <StatusMark status="awaiting_human" />
+                        <span className="dsh-pipeline-gateText">{t('task.gateOpen')}</span>
                         <span className="dsh-pipeline-gateTargets">
-                          {t('task.gateTargets')}: {gate.targets.join(' · ')}
+                          {t('task.gateTargets')}: {gate.targets.join(', ')}
                         </span>
                       </p>
                     ))}
@@ -179,7 +186,7 @@ function TaskRow({ task, t, now, onOpenAside }: {
   return (
     <li className="dsh-pipeline-task" data-status={task.status}>
       <span className="dsh-pipeline-taskIcon" role="img" aria-label={t(`task.status.${task.status}`)}>
-        {glyphOf(task.status)}
+        <StatusMark status={task.status} />
       </span>
       <span className="dsh-pipeline-taskTitle" title={label}>{label}</span>
       {(task.round ?? 1) > 1
@@ -198,10 +205,10 @@ function TaskRow({ task, t, now, onOpenAside }: {
         ? <span className="dsh-pipeline-tag" title={t('task.restoredHint')}>{t('task.restored')}</span>
         : null}
       {onOpenAside === undefined
-        ? <span className="dsh-pipeline-duration">{duration}</span>
+        ? <span className="dsh-pipeline-duration dsh-pipeline-mono">{duration}</span>
         : (
           <span className="dsh-pipeline-taskActions">
-            <span className="dsh-pipeline-duration">{duration}</span>
+            <span className="dsh-pipeline-duration dsh-pipeline-mono">{duration}</span>
             {/* The panel is itself a tab of this Session's right sidebar, so this
                 opens the child's conversation in a second pane beside the graph
                 rather than navigating away from the run. An icon rather than a
@@ -226,21 +233,6 @@ function TaskRow({ task, t, now, onOpenAside }: {
       )}
     </li>
   )
-}
-
-/**
- * @param status - task state.
- * @returns a glyph that reads without colour.
- */
-function glyphOf(status: TaskStatus): string {
-  switch (status) {
-    case 'pending': return '○'
-    case 'in_progress': return '◐'
-    case 'awaiting_human': return '⏸'
-    case 'done': return '●'
-    case 'failed': return '✕'
-    case 'skipped': return '⤼'
-  }
 }
 
 /** Re-render every second only while a run is in flight. */

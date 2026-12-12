@@ -1,9 +1,9 @@
 /**
- * Runs tab: every indexed run on this host, and one run's DAG detail.
+ * Runs tab: every indexed run on this host, and one run's sheet.
  *
  * The list keeps the table shape an operator expects — run, template, status,
  * progress, start, elapsed, actions — and the detail draws the run's recorded
- * graph with each node's live state.
+ * graph with each node's live state above the node table.
  * @module dsh-pipeline/client/RunsView
  */
 
@@ -17,7 +17,7 @@ import { instanceGroups } from './groups.ts'
 import { fill } from './locales.ts'
 import type { IndexedRunView, RetryPolicyView, RunDisplayStatus, TaskConfigView, TemplateVersionView } from './wire.ts'
 import { TaskView } from './TaskView.tsx'
-import { AttemptLine, EmptyState, Notice, PageFrame, elapsed, progressOf, runStatusLabel, when } from './ui.tsx'
+import { AttemptLine, EmptyState, Notice, PageFrame, StatusMark, elapsed, levelsOf, progressOf, runStatusLabel, when } from './ui.tsx'
 import { displayRunStatus, gatesOf } from './wire.ts'
 
 /** Props of the runs tab. */
@@ -46,7 +46,7 @@ type StatusFilter = 'all' | RunDisplayStatus
 /**
  * The runs tab.
  * @param props - translator, locale, navigation callbacks, and an optional run to open.
- * @returns the list or one run's detail.
+ * @returns the list or one run's sheet.
  */
 export function RunsView({ t, locale, openSession, openTemplate, initialRunId }: RunsViewProps) {
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
@@ -112,19 +112,7 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
   const filters: readonly StatusFilter[] = ['all', 'running', 'awaiting_human', 'succeeded', 'failed', 'aborted']
 
   return (
-    <PageFrame
-      title={t('workflows.title')}
-      subtitle={t('workflows.subtitle')}
-      actions={(
-        <>
-          {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('runs.count'), { n: runs.length })}</span> : null}
-          <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
-            {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
-          </button>
-        </>
-      )}
-      foot={t('workflows.readOnly')}
-    >
+    <PageFrame foot={t('workflows.readOnly')}>
       <div className="dsh-pipeline-toolbar">
         <label className="dsh-pipeline-search">
           <IconSearchOutlineRegular size={14} aria-hidden />
@@ -149,6 +137,11 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
             </button>
           ))}
         </div>
+        <span className="dsh-pipeline-toolbarSpacer" />
+        {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('runs.count'), { n: runs.length })}</span> : null}
+        <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
+          {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
+        </button>
       </div>
 
       {state.status === 'loading' ? <p className="dsh-pipeline-pageNote">{t('workflows.loading')}</p> : null}
@@ -172,7 +165,7 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
                 <th scope="col">{t('runs.colStatus')}</th>
                 <th scope="col">{t('runs.colProgress')}</th>
                 <th scope="col">{t('runs.colStarted')}</th>
-                <th scope="col">{t('runs.colDuration')}</th>
+                <th scope="col" className="dsh-pipeline-colNum">{t('runs.colDuration')}</th>
                 <th scope="col">{t('runs.colActions')}</th>
               </tr>
             </thead>
@@ -182,13 +175,14 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
                 const status = displayRunStatus(run.status, run.tasks)
                 return (
                   <tr key={run.runId}>
-                    <td>
-                      <button type="button" className="dsh-pipeline-link" onClick={() => { setSelected(run.runId) }}>
-                        <span className="dsh-pipeline-mono">{run.runId}</span>
-                        <span className="dsh-pipeline-ellipsis" title={run.sessionId}>{run.sessionId}</span>
-                      </button>
+                    <td data-label={t('runs.colName')}>
+                      {/* The id names the row; the row's one action is beside it. */}
+                      <span className="dsh-pipeline-cellBlock">
+                        <span className="dsh-pipeline-mono dsh-pipeline-strong dsh-pipeline-runId">{run.runId}</span>
+                        <span className="dsh-pipeline-ellipsis dsh-pipeline-mono dsh-pipeline-cardId" title={run.sessionId}>{run.sessionId}</span>
+                      </span>
                     </td>
-                    <td>
+                    <td data-label={t('runs.colTemplate')}>
                       <button
                         type="button"
                         className="dsh-pipeline-link dsh-pipeline-linkInline"
@@ -199,16 +193,23 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
                         <span className="dsh-pipeline-tag">{fill(t('templates.version'), { version: run.templateVersion })}</span>
                       </button>
                     </td>
-                    <td><span className="dsh-pipeline-status" data-status={status}>{runStatusLabel(t, status)}</span></td>
-                    <td>
-                      <span className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</span>
-                      <span className="dsh-pipeline-meter" aria-hidden>
-                        <span style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} data-status={status} />
+                    <td data-label={t('runs.colStatus')}>
+                      <span className="dsh-pipeline-status" data-status={status}>
+                        <StatusMark status={status} />
+                        {runStatusLabel(t, status)}
                       </span>
                     </td>
-                    <td className="dsh-pipeline-cellText">{when(run.startedAt, locale)}</td>
-                    <td className="dsh-pipeline-mono">{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
-                    <td>
+                    <td data-label={t('runs.colProgress')}>
+                      <span className="dsh-pipeline-progress">
+                        <span className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</span>
+                        <span className="dsh-pipeline-meter" aria-hidden>
+                          <span style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} data-status={status} />
+                        </span>
+                      </span>
+                    </td>
+                    <td className="dsh-pipeline-cellText" data-label={t('runs.colStarted')}>{when(run.startedAt, locale)}</td>
+                    <td className="dsh-pipeline-mono dsh-pipeline-colNum" data-label={t('runs.colDuration')}>{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
+                    <td data-label={t('runs.colActions')}>
                       <span className="dsh-pipeline-rowActions">
                         <button type="button" className="dsh-pipeline-refresh" onClick={() => { setSelected(run.runId) }}>
                           {t('runs.open')}
@@ -250,7 +251,7 @@ type DetailState =
   | { status: 'missing' }
 
 /**
- * One run: status facts, its DAG, and a per-task table with outputs.
+ * One run: its title block, its graph, and a per-node table with outputs.
  * @param props - run id and navigation callbacks.
  * @returns the detail view.
  */
@@ -355,8 +356,8 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
   if (selectedTask !== undefined) {
     return (
       <PageFrame
-        title={`${detail.templateName} · ${fill(t('templates.version'), { version: detail.templateVersion })}`}
-        subtitle={`${detail.runId} · ${when(detail.startedAt, locale)}`}
+        title={detail.templateName}
+        subtitle={detail.runId}
         actions={back}
         foot={t('workflows.readOnly')}
       >
@@ -378,8 +379,8 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
 
   return (
     <PageFrame
-      title={`${detail.templateName} · ${fill(t('templates.version'), { version: detail.templateVersion })}`}
-      subtitle={`${detail.runId} · ${when(detail.startedAt, locale)}`}
+      title={detail.templateName}
+      subtitle={`${detail.runId}  ${when(detail.startedAt, locale)}`}
       actions={(
         <>
           <button type="button" className="dsh-pipeline-refresh" onClick={() => { openTemplate(detail.templateId) }}>
@@ -393,14 +394,23 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
       )}
       foot={t('workflows.readOnly')}
     >
-      <dl className="dsh-pipeline-facts">
+      <dl className="dsh-pipeline-facts dsh-pipeline-titleBlock">
         <div>
           <dt>{t('runs.colStatus')}</dt>
-          <dd><span className="dsh-pipeline-status" data-status={status}>{runStatusLabel(t, status)}</span></dd>
+          <dd>
+            <span className="dsh-pipeline-status" data-status={status}>
+              <StatusMark status={status} />
+              {runStatusLabel(t, status)}
+            </span>
+          </dd>
         </div>
         <div>
           <dt>{t('runs.colProgress')}</dt>
           <dd className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</dd>
+        </div>
+        <div>
+          <dt>{t('templates.colLevels')}</dt>
+          <dd className="dsh-pipeline-mono">{levelsOf(detail.tasks)}</dd>
         </div>
         <div>
           <dt>{t('runs.colDuration')}</dt>
@@ -411,11 +421,13 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
           <dd>
             <button
               type="button"
-              className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono"
+              className="dsh-pipeline-link dsh-pipeline-linkInline"
               title={t('runs.openTemplate')}
               onClick={() => { openTemplate(detail.templateId) }}
             >
-              {detail.templateName} {fill(t('templates.version'), { version: detail.templateVersion })}
+              {detail.templateName}
+              {' '}
+              <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: detail.templateVersion })}</span>
             </button>
           </dd>
         </div>
@@ -428,11 +440,14 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
                   <button
                     key={instance.path}
                     type="button"
-                    className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono"
+                    className="dsh-pipeline-link dsh-pipeline-linkInline"
                     title={instance.path}
                     onClick={() => { openTemplate(instance.templateId) }}
                   >
-                    {instance.path} → {instance.templateName} {fill(t('templates.version'), { version: instance.templateVersion })}
+                    <span className="dsh-pipeline-mono">{instance.path}</span>
+                    {instance.templateName}
+                    {' '}
+                    <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: instance.templateVersion })}</span>
                   </button>
                 ))}
               </span>
@@ -460,7 +475,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
             <dd>
               <button
                 type="button"
-                className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono"
+                className="dsh-pipeline-link dsh-pipeline-linkInline"
                 title={t('runs.containerHint')}
                 onClick={() => { openSession(detail.containerSessionId as string) }}
               >
@@ -477,9 +492,10 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
 
       {gates.map(gate => (
         <p key={gate.taskId} className="dsh-pipeline-gate">
-          <span>⏸ {t('task.gateOpen')}</span>
+          <StatusMark status="awaiting_human" />
+          <span className="dsh-pipeline-gateText">{t('task.gateOpen')}</span>
           <span className="dsh-pipeline-gateTargets">
-            {t('task.gateTargets')}: {gate.targets.join(' · ')}
+            {t('task.gateTargets')}: {gate.targets.join(', ')}
           </span>
         </p>
       ))}
@@ -518,7 +534,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
             <tbody>
               {detail.tasks.map(task => (
                 <tr key={task.id} data-selected={task.id === taskId ? 'true' : 'false'}>
-                  <td>
+                  <td data-label="ID">
                     <button type="button" className="dsh-pipeline-link" onClick={() => { setTaskId(task.id) }}>
                       <span className="dsh-pipeline-mono">{task.id}</span>
                       {task.title === undefined ? null : <span className="dsh-pipeline-ellipsis" title={task.title}>{task.title}</span>}
@@ -530,8 +546,11 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
                       ? null
                       : <span className="dsh-pipeline-owner" title={t('task.ownerHint')}>{task.owner}</span>}
                   </td>
-                  <td>
-                    <span className="dsh-pipeline-status" data-status={task.status}>{t(`task.status.${task.status}`)}</span>
+                  <td data-label={t('runs.colStatus')}>
+                    <span className="dsh-pipeline-status" data-status={task.status}>
+                      <StatusMark status={task.status} />
+                      {t(`task.status.${task.status}`)}
+                    </span>
                     {(task.round ?? 1) > 1
                       ? <span className="dsh-pipeline-tag">{fill(t('task.round'), { n: task.round ?? 1 })}</span>
                       : null}
@@ -551,15 +570,15 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
                       t={t}
                     />
                   </td>
-                  <td>
+                  <td data-label={t('runs.colRuntime')}>
                     <RuntimeCell
                       config={detail.config?.[task.id]}
                       fallback={{ provider: task.agent, model: task.model, agentPreset: task.agentPreset }}
                     />
                   </td>
-                  <td><RetryCell policy={detail.retry?.[task.id]} attempts={task.attempts} t={t} /></td>
-                  <td>{task.dependsOn.length === 0 ? '—' : task.dependsOn.join(', ')}</td>
-                  <td className="dsh-pipeline-cellText">
+                  <td data-label={t('runs.colRetry')}><RetryCell policy={detail.retry?.[task.id]} attempts={task.attempts} t={t} /></td>
+                  <td className="dsh-pipeline-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
+                  <td className="dsh-pipeline-cellText" data-label={t('task.output')}>
                     {task.error === undefined ? null : <span className="dsh-pipeline-error dsh-pipeline-errorCell">{task.error}</span>}
                     {task.output === undefined ? null : <TaskOutput text={task.output} />}
                   </td>
@@ -583,8 +602,8 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
 }
 
 /**
- * The runtime a task actually ran with: the run's recorded resolution, or — for a
- * row written before resolutions were recorded — whatever the catalog kept.
+ * The runtime a task actually ran with: the run's recorded resolution, or, for a
+ * row written before resolutions were recorded, whatever the catalog kept.
  * @param props - the recorded config and the per-task fallback fields.
  * @returns the provider and the knobs that were set, one per line.
  */
@@ -599,13 +618,13 @@ function RuntimeCell({ config, fallback }: {
     config?.reasoningEffort === undefined ? undefined : `effort=${config.reasoningEffort}`,
     config?.maxTokens === undefined ? undefined : `maxTokens=${String(config.maxTokens)}`,
   ].filter((value): value is string => value !== undefined)
-  if (provider === undefined) return <span className="dsh-pipeline-configUnset">—</span>
+  if (provider === undefined) return <span className="dsh-pipeline-configUnset">∅</span>
   return (
     <span className="dsh-pipeline-runtime">
       <span className="dsh-pipeline-mono">{provider}</span>
       {model === undefined ? null : <span className="dsh-pipeline-mono dsh-pipeline-runtimeModel">{model}</span>}
       {preset === undefined ? null : <span className="dsh-pipeline-tag">{preset}</span>}
-      {extras.length === 0 ? null : <span className="dsh-pipeline-runtimeExtra">{extras.join(' · ')}</span>}
+      {extras.length === 0 ? null : <span className="dsh-pipeline-runtimeExtra">{extras.join(' ')}</span>}
     </span>
   )
 }
@@ -617,14 +636,14 @@ function RuntimeCell({ config, fallback }: {
  * dash rather than "1 attempt": the catalog cannot tell those two apart, and
  * inventing a decision the author never made is worse than admitting the gap.
  * @param props - the recorded policy, the attempts it produced, and the translator.
- * @returns the policy, or a dash when the run recorded none.
+ * @returns the policy, or a bare marker when the run recorded none.
  */
 function RetryCell({ policy, attempts, t }: {
   policy: RetryPolicyView | undefined
   attempts: number | undefined
   t: Translate
 }) {
-  if (policy === undefined) return <span className="dsh-pipeline-configUnset">—</span>
+  if (policy === undefined) return <span className="dsh-pipeline-configUnset">∅</span>
   return (
     <span className="dsh-pipeline-runtime">
       <span className="dsh-pipeline-mono">{fill(t('runs.retryPolicy'), { n: policy.maxAttempts ?? 1 })}</span>

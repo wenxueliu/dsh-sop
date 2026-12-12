@@ -170,7 +170,13 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
             {copied ? t('config.copied') : t('config.copy')}
           </button>
         </header>
-        <pre className="dsh-pipeline-pre dsh-pipeline-configRaw">{raw}</pre>
+        <figure className="dsh-pipeline-figure">
+          <figcaption className="dsh-pipeline-figureHead">
+            <span className="dsh-pipeline-mono">{template.id}</span>
+            <span>{fill(t('templates.version'), { version: version?.version ?? template.currentVersion })}</span>
+          </figcaption>
+          <pre className="dsh-pipeline-pre dsh-pipeline-configRaw">{raw}</pre>
+        </figure>
       </section>
 
       <section className="dsh-pipeline-section">
@@ -192,14 +198,14 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
                 <tbody>
                   {nodes.map(({ task, resolved }) => (
                     <tr key={task.id}>
-                      <td className="dsh-pipeline-mono">{task.id}</td>
+                      <td className="dsh-pipeline-mono" data-label="ID">{task.id}</td>
                       {task.subPipeline === undefined
                         ? FIELDS.map(field => {
                           const entry = resolved[field]
                           return (
-                            <td key={field}>
+                            <td key={field} data-label={FIELD_LABEL[field]}>
                               {entry === undefined
-                                ? <span className="dsh-pipeline-configUnset">—</span>
+                                ? <span className="dsh-pipeline-configUnset">∅</span>
                                 : (
                                   <span className="dsh-pipeline-configValue" data-layer={entry.layer}>
                                     <span className="dsh-pipeline-mono">{String(entry.value)}</span>
@@ -210,9 +216,9 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
                           )
                         })
                         : (
-                          <td colSpan={FIELDS.length}>
+                          <td colSpan={FIELDS.length} data-label={t('task.subPipeline')}>
                             <span className="dsh-pipeline-configUnset">
-                              {t('task.subPipeline')} · {task.subPipeline.templateId}
+                              {t('task.subPipeline')}: <span className="dsh-pipeline-mono">{task.subPipeline.templateId}</span>
                               {' '}
                               {task.subPipeline.version === undefined
                                 ? t('task.subPipelineCurrent')

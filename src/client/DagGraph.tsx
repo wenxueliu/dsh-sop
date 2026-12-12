@@ -6,9 +6,10 @@
  * would have to be hand-rolled anyway. A layered layout computed here keeps the
  * component dependency-free, testable, and readable at any zoom.
  *
- * Layout is left-to-right by default: the first level holds roots, edges point
- * to the right, and every level is one column. The toolbar flips direction,
- * resets the view, goes fullscreen, and exports the graph as a PNG.
+ * The sheet is drawn at its true size and scrolls, rather than being scaled into
+ * the window until twelve nodes become a strip of hairlines: every node carries
+ * its plan coordinate, its state mark and its word, and an orthogonal route
+ * joins it to the nodes that wait for it.
  * @module dsh-pipeline/client/DagGraph
  */
 
@@ -71,15 +72,17 @@ export interface DagGraphProps {
   exportName?: string | undefined
   /** Extra summary shown in the toolbar legend. */
   note?: ReactNode
+  /** Start stacked rather than across, for a narrow column. */
+  compact?: boolean | undefined
 }
 
-const NODE_WIDTH = 184
-// Four lines now: state, title, subtitle, owner — the owner gets its own line
-// rather than sharing the subtitle's, where a long either would collide.
-const NODE_HEIGHT = 84
-const PADDING = 24
-const MIN_ZOOM = 0.35
-const MAX_ZOOM = 1.8
+const NODE_WIDTH = 196
+// Four lines: the coordinate and state row, the title, the routing line, the
+// owner; each gets its own baseline rather than sharing one.
+const NODE_HEIGHT = 80
+const PADDING = 28
+const MIN_ZOOM = 0.5
+const MAX_ZOOM = 1.6
 
 /**
  * Where each node's rework round comes from.
@@ -100,7 +103,7 @@ const STATUS_GLYPH: Record<TaskStatus, string> = {
   in_progress: '◐',
   // A gate is a pause a person owns, not a stall: the glyph reads as "held"
   // beside the running glyph and the finished dot, and never depends on colour.
-  awaiting_human: '⏸',
+  awaiting_human: '∥',
   done: '●',
   failed: '✕',
   skipped: '⤼',
@@ -139,8 +142,8 @@ function layoutOf(tasks: readonly DagGraphTask[], direction: DagDirection): DagL
  * @param props - tasks, translator, and selection wiring.
  * @returns the interactive graph.
  */
-export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, note }: DagGraphProps) {
-  const [direction, setDirection] = useState<DagDirection>('LR')
+export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, note, compact }: DagGraphProps) {
+  const [direction, setDirection] = useState<DagDirection>(compact === true ? 'TB' : 'LR')
   const [zoom, setZoom] = useState(1)
   const [expanded, setExpanded] = useState(false)
   const [hovered, setHovered] = useState<string | undefined>(undefined)
@@ -157,12 +160,12 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
         return node === undefined ? [] : [node]
       })
       if (nodes.length === 0) return []
-      const left = Math.min(...nodes.map(node => node.x)) - 12
+      const left = Math.min(...nodes.map(node => node.x)) - 14
       // Extra headroom above the first node leaves room for the frame's label
       // without shrinking the node spacing.
       const top = Math.min(...nodes.map(node => node.y)) - 30
-      const right = Math.max(...nodes.map(node => node.x + NODE_WIDTH)) + 12
-      const bottom = Math.max(...nodes.map(node => node.y + NODE_HEIGHT)) + 12
+      const right = Math.max(...nodes.map(node => node.x + NODE_WIDTH)) + 14
+      const bottom = Math.max(...nodes.map(node => node.y + NODE_HEIGHT)) + 14
       return [{ id: group.id, label: group.label, x: left, y: top, width: right - left, height: bottom - top, tone: index % 3 }]
     })
   }, [groups, layout])
@@ -237,15 +240,18 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
     image.src = url
   }, [exportName])
 
-  const viewBox = `${-PADDING} ${-PADDING} ${layout.width + PADDING * 2} ${layout.height + PADDING * 2}`
+  const boxWidth = layout.width + PADDING * 2
+  const boxHeight = layout.height + PADDING * 2
+  const viewBox = `${-PADDING} ${-PADDING} ${boxWidth} ${boxHeight}`
+  const horizontal = direction === 'LR'
 
   return (
-    <div className="dsh-pipeline-dag" ref={rootRef} data-expanded={expanded ? 'true' : 'false'}>
+    <div className="dsh-pipeline-dag" ref={rootRef} data-expanded={expanded ? 'true' : 'false'} data-compact={compact === true ? 'true' : 'false'}>
       <div className="dsh-pipeline-dagBar">
-        <div className="dsh-pipeline-dagLegend">
+        <div className="dsh-pipeline-dagLegend" role="list">
           {(['pending', 'in_progress', 'awaiting_human', 'done', 'failed', 'skipped'] as const).map(status => (
-            <span key={status} className="dsh-pipeline-dagLegendItem" data-status={status}>
-              <span aria-hidden>{STATUS_GLYPH[status]}</span>
+            <span key={status} className="dsh-pipeline-dagLegendItem" data-status={status} role="listitem">
+              <span className="dsh-pipeline-dagLegendMark" aria-hidden>{STATUS_GLYPH[status]}</span>
               {t(`task.status.${status}`)}
             </span>
           ))}
@@ -253,164 +259,180 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
         </div>
         <div className="dsh-pipeline-dagTools">
           <button type="button" className="dsh-pipeline-iconButton" title={t('dag.layout')} aria-label={t('dag.layout')} onClick={() => { setDirection(current => current === 'LR' ? 'TB' : 'LR') }}>
-            {direction === 'LR' ? '⇅' : '⇄'}
+            {direction === 'LR' ? <IconChevronDownOutlineRegular size={13} aria-hidden /> : <IconChevronUpOutlineRegular size={13} aria-hidden />}
           </button>
           <button type="button" className="dsh-pipeline-iconButton" title={t('dag.zoomOut')} aria-label={t('dag.zoomOut')} onClick={() => { setZoom(current => clamp(current - 0.15)) }}>
-            <IconChevronDownOutlineRegular size={14} aria-hidden />
+            −
           </button>
-          <span className="dsh-pipeline-dagZoom">{Math.round(zoom * 100)}%</span>
+          <span className="dsh-pipeline-dagZoom dsh-pipeline-mono">{Math.round(zoom * 100)}%</span>
           <button type="button" className="dsh-pipeline-iconButton" title={t('dag.zoomIn')} aria-label={t('dag.zoomIn')} onClick={() => { setZoom(current => clamp(current + 0.15)) }}>
-            <IconChevronUpOutlineRegular size={14} aria-hidden />
+            +
           </button>
           <button type="button" className="dsh-pipeline-iconButton" title={t('dag.reset')} aria-label={t('dag.reset')} onClick={() => { setZoom(1) }}>
-            <IconRefreshOutlineRegular size={14} aria-hidden />
+            <IconRefreshOutlineRegular size={13} aria-hidden />
           </button>
           <button type="button" className="dsh-pipeline-iconButton" data-active={expanded ? 'true' : 'false'} title={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} aria-label={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} onClick={toggleFullscreen}>
-            <IconFullscreenOutlineRegular size={14} aria-hidden />
+            <IconFullscreenOutlineRegular size={13} aria-hidden />
           </button>
           <button type="button" className="dsh-pipeline-iconButton" title={t('dag.export')} aria-label={t('dag.export')} onClick={exportPng}>
-            <IconDownloadOutlineRegular size={14} aria-hidden />
+            <IconDownloadOutlineRegular size={13} aria-hidden />
           </button>
         </div>
       </div>
 
       <div className="dsh-pipeline-dagBody">
-        <div className="dsh-pipeline-dagCanvas" style={{ height: expanded ? '100%' : undefined }}>
-          <svg
-            className="dsh-pipeline-dagSvg"
-            viewBox={viewBox}
-            style={{ transform: `scale(${zoom})` }}
-            role="img"
-            aria-label={t('dag.label')}
-          >
-            <defs>
-              <marker id="dsh-pipeline-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-              </marker>
-            </defs>
-            {groupBoxes.length === 0 ? null : (
-              <g className="dsh-pipeline-dagGroups">
-                {groupBoxes.map(box => (
-                  <g key={box.id} className="dsh-pipeline-dagGroup" data-tone={box.tone}>
-                    <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={12} className="dsh-pipeline-dagGroupBox" />
-                    <text x={box.x + 12} y={box.y + 16} className="dsh-pipeline-dagGroupLabel">
-                      {clip(box.label, 46)}
-                    </text>
-                  </g>
-                ))}
-              </g>
-            )}
-            <g className="dsh-pipeline-dagEdges">
-              {layout.edges.map(edge => {
-                const source = layout.nodes.find(node => node.id === edge.source)
-                const target = layout.nodes.find(node => node.id === edge.target)
-                if (source === undefined || target === undefined) return null
-                const horizontal = direction === 'LR'
-                const from = horizontal
-                  ? { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 }
-                  : { x: source.x + NODE_WIDTH / 2, y: source.y + NODE_HEIGHT }
-                const to = horizontal
-                  ? { x: target.x, y: target.y + NODE_HEIGHT / 2 }
-                  : { x: target.x + NODE_WIDTH / 2, y: target.y }
-                const mid = horizontal ? (from.x + to.x) / 2 : (from.y + to.y) / 2
-                const path = horizontal
-                  ? `M ${from.x} ${from.y} C ${mid} ${from.y}, ${mid} ${to.y}, ${to.x} ${to.y}`
-                  : `M ${from.x} ${from.y} C ${from.x} ${mid}, ${to.x} ${mid}, ${to.x} ${to.y}`
-                // An edge into a running task is the one still moving data, so it
-                // takes the running style; every other edge follows its source.
-                const targetStatus = byId.get(edge.target)?.status
-                const state = targetStatus === 'in_progress'
-                  ? 'in_progress'
-                  : byId.get(edge.source)?.status ?? 'pending'
-                return (
-                  <path
-                    key={`${edge.source}->${edge.target}`}
-                    d={path}
-                    className="dsh-pipeline-dagEdge"
-                    data-status={state}
-                    markerEnd="url(#dsh-pipeline-arrow)"
-                  />
-                )
-              })}
-            </g>
-            <g className="dsh-pipeline-dagNodes">
-              {layout.nodes.map(node => {
-                const task = byId.get(node.id)
-                if (task === undefined) return null
-                const isActive = task.id === active
-                return (
-                  <g
-                    key={task.id}
-                    className="dsh-pipeline-dagNode"
-                    data-status={task.status}
-                    data-selected={isActive ? 'true' : 'false'}
-                    transform={`translate(${node.x} ${node.y})`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${task.title ?? task.id}, ${t(`task.status.${task.status}`)}`}
-                    onClick={() => { select(task.id) }}
-                    onFocus={() => { setHovered(task.id) }}
-                    onBlur={() => { setHovered(undefined) }}
-                    onMouseEnter={() => { setHovered(task.id) }}
-                    onMouseLeave={() => { setHovered(undefined) }}
-                    onKeyDown={event => {
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      select(task.id)
-                    }}
-                  >
-                    <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx={8} className="dsh-pipeline-dagNodeBox" />
-                    <circle cx={14} cy={18} r={4} className="dsh-pipeline-dagDot" />
-                    {hasDrawnGlyph(task.status)
-                      ? (
-                        <g className="dsh-pipeline-dagPause" aria-hidden>
-                          <rect x={24} y={12} width={3.5} height={11} rx={1.2} />
-                          <rect x={30} y={12} width={3.5} height={11} rx={1.2} />
-                        </g>
-                      )
-                      : (
-                        <text x={24} y={22} className="dsh-pipeline-dagState">
-                          {STATUS_GLYPH[task.status]}
-                        </text>
-                      )}
-                    <text x={hasDrawnGlyph(task.status) ? 40 : 32} y={22} className="dsh-pipeline-dagState">
-                      {t(`task.status.${task.status}`)}
-                    </text>
-                    <text x={12} y={44} className="dsh-pipeline-dagTitle">
-                      {clip(task.title ?? task.id, 22)}
-                    </text>
-                    <text x={12} y={60} className="dsh-pipeline-dagSubtitle">
-                      {clip(subtitleOf(task, t), 30)}
-                    </text>
-                    {task.owner === undefined
-                      ? null
-                      : (
-                        <text x={12} y={76} className="dsh-pipeline-dagOwner">
-                          {clip(fill(t('dag.owner'), { name: task.owner }), 30)}
-                        </text>
-                      )}
-                    {/* A rework round is drawn on the node itself: the graph keeps
-                        its acyclic layout, so an earlier round cannot be an edge. */}
-                    {roundOf(task) === undefined
-                      ? null
-                      : (
-                        <text x={NODE_WIDTH - 8} y={22} textAnchor="end" className="dsh-pipeline-dagRound">
-                          {fill(t('task.round'), { n: roundOf(task) ?? 1 })}
-                        </text>
-                      )}
-                    {task.check === true
-                      ? (
-                        <text x={NODE_WIDTH - 8} y={76} textAnchor="end" className="dsh-pipeline-dagCheck">
-                          {t('dag.check')}
-                        </text>
-                      )
-                      : null}
-                  </g>
-                )
-              })}
-            </g>
-          </svg>
+        <div className="dsh-pipeline-dagCanvas">
           {tasks.length === 0 ? <p className="dsh-pipeline-dagEmpty">{t('dag.empty')}</p> : null}
+          {tasks.length === 0 ? null : (
+            <div className="dsh-pipeline-dagScale" style={{ width: boxWidth * zoom, height: boxHeight * zoom }}>
+              <svg
+                className="dsh-pipeline-dagSvg"
+                width={boxWidth}
+                height={boxHeight}
+                viewBox={viewBox}
+                style={{ transform: `scale(${zoom})` }}
+                role="img"
+                aria-label={t('dag.label')}
+              >
+                <defs>
+                  <pattern id="dsh-pipeline-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                    <path d="M 28 0 L 0 0 0 28" className="dsh-pipeline-dagGridLine" />
+                  </pattern>
+                  <marker id="dsh-pipeline-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+                  </marker>
+                </defs>
+                <rect className="dsh-pipeline-dagGrid" x={-PADDING} y={-PADDING} width={boxWidth} height={boxHeight} fill="url(#dsh-pipeline-grid)" />
+                {groupBoxes.length === 0 ? null : (
+                  <g className="dsh-pipeline-dagGroups">
+                    {groupBoxes.map(box => (
+                      <g key={box.id} className="dsh-pipeline-dagGroup" data-tone={box.tone}>
+                        <rect x={box.x} y={box.y} width={box.width} height={box.height} className="dsh-pipeline-dagGroupBox" />
+                        <text x={box.x + 10} y={box.y + 16} className="dsh-pipeline-dagGroupLabel">
+                          {clip(box.label, 46)}
+                        </text>
+                      </g>
+                    ))}
+                  </g>
+                )}
+                <g className="dsh-pipeline-dagEdges">
+                  {layout.edges.map(edge => {
+                    const source = layout.nodes.find(node => node.id === edge.source)
+                    const target = layout.nodes.find(node => node.id === edge.target)
+                    if (source === undefined || target === undefined) return null
+                    // Orthogonal route: out of the source's side, one turn on the
+                    // half-way line, into the target. A curve reads as decoration
+                    // on a sheet where every other line is ruled.
+                    const from = horizontal
+                      ? { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 }
+                      : { x: source.x + NODE_WIDTH / 2, y: source.y + NODE_HEIGHT }
+                    const to = horizontal
+                      ? { x: target.x, y: target.y + NODE_HEIGHT / 2 }
+                      : { x: target.x + NODE_WIDTH / 2, y: target.y }
+                    const mid = horizontal ? (from.x + to.x) / 2 : (from.y + to.y) / 2
+                    const path = horizontal
+                      ? `M ${from.x} ${from.y} L ${mid} ${from.y} L ${mid} ${to.y} L ${to.x} ${to.y}`
+                      : `M ${from.x} ${from.y} L ${from.x} ${mid} L ${to.x} ${mid} L ${to.x} ${to.y}`
+                    // An edge into a running task is the one still moving data, so
+                    // it takes the running style; every other edge follows its source.
+                    const targetStatus = byId.get(edge.target)?.status
+                    const state = targetStatus === 'in_progress'
+                      ? 'in_progress'
+                      : byId.get(edge.source)?.status ?? 'pending'
+                    return (
+                      <path
+                        key={`${edge.source}->${edge.target}`}
+                        d={path}
+                        className="dsh-pipeline-dagEdge"
+                        data-status={state}
+                        markerEnd="url(#dsh-pipeline-arrow)"
+                      />
+                    )
+                  })}
+                </g>
+                <g className="dsh-pipeline-dagNodes">
+                  {layout.nodes.map(node => {
+                    const task = byId.get(node.id)
+                    if (task === undefined) return null
+                    const isActive = task.id === active
+                    const docked = !horizontal
+                    return (
+                      <g
+                        key={task.id}
+                        className="dsh-pipeline-dagNode"
+                        data-status={task.status}
+                        data-selected={isActive ? 'true' : 'false'}
+                        transform={`translate(${node.x} ${node.y})`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${task.title ?? task.id}, ${t(`task.status.${task.status}`)}`}
+                        onClick={() => { select(task.id) }}
+                        onFocus={() => { setHovered(task.id) }}
+                        onBlur={() => { setHovered(undefined) }}
+                        onMouseEnter={() => { setHovered(task.id) }}
+                        onMouseLeave={() => { setHovered(undefined) }}
+                        onKeyDown={event => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          event.preventDefault()
+                          select(task.id)
+                        }}
+                      >
+                        <rect width={NODE_WIDTH} height={NODE_HEIGHT} className="dsh-pipeline-dagNodeBox" />
+                        <rect width={3} height={NODE_HEIGHT} className="dsh-pipeline-dagNodeRule" />
+                        <text x={12} y={17} className="dsh-pipeline-dagCoord">
+                          {`${String(node.level + 1).padStart(2, '0')}.${String(node.order + 1).padStart(2, '0')}`}
+                        </text>
+                        {hasDrawnGlyph(task.status)
+                          ? (
+                            <g className="dsh-pipeline-dagPause" aria-hidden>
+                              <rect x={52} y={8} width={3} height={10} rx={0.6} />
+                              <rect x={58} y={8} width={3} height={10} rx={0.6} />
+                            </g>
+                          )
+                          : (
+                            <text x={52} y={17} className="dsh-pipeline-dagState">
+                              {STATUS_GLYPH[task.status]}
+                            </text>
+                          )}
+                        <text x={hasDrawnGlyph(task.status) ? 68 : 62} y={17} className="dsh-pipeline-dagState">
+                          {t(`task.status.${task.status}`)}
+                        </text>
+                        <text x={12} y={38} className="dsh-pipeline-dagTitle">
+                          {clip(task.title ?? task.id, docked ? 24 : 22)}
+                        </text>
+                        <text x={12} y={55} className="dsh-pipeline-dagSubtitle">
+                          {clip(subtitleOf(task, t), docked ? 30 : 30)}
+                        </text>
+                        {task.owner === undefined
+                          ? null
+                          : (
+                            <text x={12} y={71} className="dsh-pipeline-dagOwner">
+                              {clip(fill(t('dag.owner'), { name: task.owner }), 28)}
+                            </text>
+                          )}
+                        {/* A rework round is drawn on the node itself: the graph keeps
+                            its acyclic layout, so an earlier round cannot be an edge. */}
+                        {roundOf(task) === undefined
+                          ? null
+                          : (
+                            <text x={NODE_WIDTH - 10} y={71} textAnchor="end" className="dsh-pipeline-dagRound">
+                              {fill(t('task.round'), { n: roundOf(task) ?? 1 })}
+                            </text>
+                          )}
+                        {task.check === true
+                          ? (
+                            <text x={NODE_WIDTH - 10} y={17} textAnchor="end" className="dsh-pipeline-dagCheck">
+                              {t('dag.check')}
+                            </text>
+                          )
+                          : null}
+                      </g>
+                    )
+                  })}
+                </g>
+              </svg>
+            </div>
+          )}
         </div>
 
         {inspected === undefined

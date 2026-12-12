@@ -136,10 +136,17 @@ describe('TemplatesView', () => {
     expect(text).toContain('tech-article')
     expect(text).toContain('research, draft, review')
     expect(text).toContain('tpl-1')
-    expect(text).toContain('Current v2')
-    expect(text).toContain('3 tasks')
-    expect(text).toContain('2 versions')
-    expect(container.querySelectorAll('.dsh-pipeline-miniNode')).toHaveLength(3)
+    // The index is a sheet: the current issue, the node count and the plan's
+    // depth are columns rather than labels on a card.
+    const headers = [...container.querySelectorAll('thead th')].map(th => th.textContent)
+    expect(headers).toContain(en['templates.colCurrent'])
+    expect(headers).toContain(en['templates.colLevels'])
+    const cells = [...(container.querySelector('tbody tr') as Element).querySelectorAll('td')]
+      .map(td => td.textContent?.trim())
+    expect(cells[1]).toContain('tech-article')
+    expect(cells[2]).toBe('v2')
+    expect(cells[3]).toBe('3')
+    expect(cells[4]).toMatch(/^\d+$/)
   })
 
   it('sends the search term to the Host, which does the filtering', async () => {
@@ -440,7 +447,7 @@ describe('template configuration view', () => {
     expect(code[2]).toMatchObject({ layer: 'task' })
     expect(code[5]).toMatchObject({ layer: 'task' })
     // Unset fields read as absent, never as a fabricated value.
-    expect(code[3]?.text).toBe('—')
+    expect(code[3]?.text).toBe('∅')
   })
 
   it('shows the plugin default as the bottom layer', async () => {
@@ -464,7 +471,7 @@ describe('template configuration view', () => {
     const row = container.querySelector('.dsh-pipeline-config table tbody tr') as Element
     // Only the plugin default resolves; everything else stays unset.
     expect(row.textContent).toContain('spawn')
-    expect(row.textContent).toContain('—')
+    expect(row.textContent).toContain('∅')
   })
 
   it('keeps the graph one click away', async () => {
@@ -529,14 +536,14 @@ describe('run detail runtime configuration', () => {
     expect(text).toContain('kept-model')
   })
 
-  it('renders an absent runtime as a dash rather than a blank cell', async () => {
+  it('renders an absent runtime as a mark rather than a blank cell', async () => {
     const bare: IndexedRunView = {
       ...run,
       tasks: [{ id: 'solo', status: 'pending', title: 'Solo', dependsOn: [] }],
     }
     const container = await openDetail(bare)
     const row = container.querySelector('.dsh-pipeline-table tbody tr') as Element
-    expect(row.textContent).toContain('—')
+    expect(row.textContent).toContain('∅')
   })
 
   it('adds the runtime column header', async () => {
@@ -727,9 +734,9 @@ describe('task detail', () => {
     const { childSessionId: _omitted, ...bareTask } = detailed.tasks[0] as IndexedRunView['tasks'][number]
     const bare: IndexedRunView = { ...detailed, tasks: [bareTask] }
     const withoutChild = await openTask(bare)
-    const dash = [...withoutChild.querySelectorAll('.dsh-pipeline-configUnset')]
-      .some(node => node.textContent === '—')
-    expect(dash).toBe(true)
+    const absent = [...withoutChild.querySelectorAll('.dsh-pipeline-configUnset')]
+      .some(node => node.textContent === '∅')
+    expect(absent).toBe(true)
   })
 
   it('hands the child session to navigation as a bare id, not a wrapper object', async () => {

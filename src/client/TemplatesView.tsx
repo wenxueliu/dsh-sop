@@ -1,9 +1,9 @@
 /**
  * Template catalog tab: every versioned DAG template on this host.
  *
- * A template is a named, versioned task graph. The list shows one card per
- * template with its current version, task count, and run count; opening a card
- * draws that version as a DAG.
+ * A template is a named, versioned task graph. The index states one line per
+ * template — its current issue, how many nodes and generations the plan has —
+ * and opening a row draws that version as a sheet.
  * @module dsh-pipeline/client/TemplatesView
  */
 
@@ -17,7 +17,7 @@ import { DiffView } from './DiffView.tsx'
 import type { DagGraphTask } from './DagGraph.tsx'
 import { fill } from './locales.ts'
 import type { IndexedRunView, TemplateSummaryView, TemplateVersionView } from './wire.ts'
-import { EmptyState, Notice, PageFrame, elapsed, progressOf, runStatusLabel, when } from './ui.tsx'
+import { EmptyState, Notice, PageFrame, StatusMark, elapsed, levelsOf, ordinal, progressOf, runStatusLabel, when } from './ui.tsx'
 
 /** Props of the templates tab. */
 export interface TemplatesViewProps {
@@ -40,7 +40,7 @@ type CatalogState =
 /**
  * The template tab.
  * @param props - translator, locale, and navigation callbacks.
- * @returns the catalog or, once a template is selected, its DAG.
+ * @returns the index or, once a template is selected, its sheet.
  */
 export function TemplatesView({ t, locale, openRun, openSession, initialTemplateId }: TemplatesViewProps) {
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
@@ -97,19 +97,7 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
   }
 
   return (
-    <PageFrame
-      title={t('workflows.title')}
-      subtitle={t('workflows.subtitle')}
-      actions={(
-        <>
-          {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('templates.count'), { n: templates.length })}</span> : null}
-          <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false, query, showArchived) }}>
-            {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
-          </button>
-        </>
-      )}
-      foot={t('workflows.readOnly')}
-    >
+    <PageFrame foot={t('workflows.readOnly')}>
       <div className="dsh-pipeline-toolbar">
         <label className="dsh-pipeline-search">
           <IconSearchOutlineRegular size={14} aria-hidden />
@@ -129,6 +117,11 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
           />
           {t('templates.showArchived')}
         </label>
+        <span className="dsh-pipeline-toolbarSpacer" />
+        {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('templates.count'), { n: templates.length })}</span> : null}
+        <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false, query, showArchived) }}>
+          {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
+        </button>
       </div>
 
       {state.status === 'loading' ? <p className="dsh-pipeline-pageNote">{t('workflows.loading')}</p> : null}
@@ -141,67 +134,50 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
           : <EmptyState title={t('templates.empty')} hint={t('templates.emptyHint')} />
         : null}
 
-      <ul className="dsh-pipeline-cards">
-        {templates.map(template => {
-          const version = template.versions.find(item => item.version === template.currentVersion)
-            ?? template.versions[template.versions.length - 1]
-          return (
-            <li key={template.id} className="dsh-pipeline-card">
-              <button type="button" className="dsh-pipeline-cardBody" onClick={() => { setSelected(template.id) }}>
-                <span className="dsh-pipeline-cardHead">
-                  <span className="dsh-pipeline-cardTitle">{template.name}</span>
-                  {template.archived === true
-                    ? <span className="dsh-pipeline-cardBadge dsh-pipeline-cardBadge--archived">{t('templates.archived')}</span>
-                    : null}
-                  <span className="dsh-pipeline-cardBadge">{fill(t('templates.currentVersion'), { version: template.currentVersion })}</span>
-                </span>
-                <span className="dsh-pipeline-cardId">{template.id}</span>
-                <span className="dsh-pipeline-cardText">{template.description ?? t('templates.noDescription')}</span>
-                <span className="dsh-pipeline-cardMeta">
-                  <span>{fill(t('templates.taskCount'), { n: version?.tasks.length ?? 0 })}</span>
-                  <span>{fill(t('templates.versionCount'), { n: template.versions.length })}</span>
-                </span>
-              </button>
-              <TemplateMiniGraph tasks={version} />
-            </li>
-          )
-        })}
-      </ul>
+      {templates.length === 0 ? null : (
+        <div className="dsh-pipeline-tableWrap">
+          <table className="dsh-pipeline-table dsh-pipeline-index">
+            <thead>
+              <tr>
+                <th scope="col" className="dsh-pipeline-indexNo">{t('templates.colSheet')}</th>
+                <th scope="col">{t('templates.colTemplate')}</th>
+                <th scope="col" className="dsh-pipeline-colNum">{t('templates.colCurrent')}</th>
+                <th scope="col" className="dsh-pipeline-colNum">{t('templates.colTasks')}</th>
+                <th scope="col" className="dsh-pipeline-colNum">{t('templates.colLevels')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {templates.map((template, index) => {
+                const version = template.versions.find(item => item.version === template.currentVersion)
+                  ?? template.versions[template.versions.length - 1]
+                const tasks = version?.tasks ?? []
+                return (
+                  <tr key={template.id}>
+                    <td className="dsh-pipeline-indexNo dsh-pipeline-mono">{ordinal(index)}</td>
+                    <td>
+                      <button type="button" className="dsh-pipeline-link dsh-pipeline-cellBlock dsh-pipeline-cardBody" onClick={() => { setSelected(template.id) }}>
+                        <span className="dsh-pipeline-rowTitle">
+                          <span className="dsh-pipeline-strong">{template.name}</span>
+                          {template.archived === true
+                            ? <span className="dsh-pipeline-cardBadge dsh-pipeline-cardBadge--archived">{t('templates.archived')}</span>
+                            : null}
+                        </span>
+                        <span className="dsh-pipeline-cardText">{template.description ?? t('templates.noDescription')}</span>
+                        <span className="dsh-pipeline-mono dsh-pipeline-cardId">{template.id}</span>
+                      </button>
+                    </td>
+                    <td className="dsh-pipeline-mono dsh-pipeline-colNum">{fill(t('templates.version'), { version: template.currentVersion })}</td>
+                    <td className="dsh-pipeline-mono dsh-pipeline-colNum">{tasks.length}</td>
+                    <td className="dsh-pipeline-mono dsh-pipeline-colNum">{levelsOf(tasks)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </PageFrame>
   )
-}
-
-/**
- * A compact graph preview: the template's current version with every node pending.
- * @param props - the version to preview.
- * @returns the graph, or nothing when the version is missing.
- */
-function TemplateMiniGraph({ tasks }: { tasks: TemplateVersionView | undefined }) {
-  if (tasks === undefined) return null
-  return (
-    <svg className="dsh-pipeline-miniGraph" viewBox={`0 0 ${Math.max(1, previewWidth(tasks))} 26`} aria-hidden>
-      {tasks.tasks.map((task, index) => (
-        <rect
-          key={task.id}
-          x={index * 18 + 2}
-          y={5}
-          width={12}
-          height={16}
-          rx={3}
-          className="dsh-pipeline-miniNode"
-          data-linked={task.dependsOn.length > 0 ? 'true' : 'false'}
-        />
-      ))}
-    </svg>
-  )
-}
-
-/**
- * @param version - one template version.
- * @returns a viewBox width that fits the preview nodes.
- */
-function previewWidth(version: TemplateVersionView): number {
-  return version.tasks.length * 18 + 4
 }
 
 /** Props of the template detail view. */
@@ -228,7 +204,8 @@ type DetailState =
   }
 
 /**
- * One template: version picker, its DAG, the task table, and its runs.
+ * One template: its title block, version picker, the sheet (graph, config or
+ * changes), the node table and its runs.
  * @param props - template id and navigation callbacks.
  * @returns the detail view.
  */
@@ -300,7 +277,7 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
       )}
       foot={t('workflows.readOnly')}
     >
-      <dl className="dsh-pipeline-facts">
+      <dl className="dsh-pipeline-facts dsh-pipeline-titleBlock">
         <div>
           <dt>ID</dt>
           <dd className="dsh-pipeline-mono">{template.id}</dd>
@@ -326,15 +303,19 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
         </div>
         <div>
           <dt>{t('templates.taskTitle')}</dt>
-          <dd>{fill(t('templates.taskCount'), { n: selectedVersion?.tasks.length ?? 0 })}</dd>
+          <dd className="dsh-pipeline-mono">{selectedVersion?.tasks.length ?? 0}</dd>
+        </div>
+        <div>
+          <dt>{t('templates.colLevels')}</dt>
+          <dd className="dsh-pipeline-mono">{levelsOf(selectedVersion?.tasks ?? [])}</dd>
         </div>
         <div>
           <dt>{t('templates.runsTitle')}</dt>
-          <dd>{fill(t('templates.runCount'), { n: runs.length })}</dd>
+          <dd className="dsh-pipeline-mono">{runs.length}</dd>
         </div>
       </dl>
 
-      <nav className="dsh-pipeline-tabs dsh-pipeline-inlineTabs" aria-label={template.name}>
+      <nav className="dsh-pipeline-tabs dsh-pipeline-inlineTabs" aria-label={template.name} role="tablist">
         <button
           type="button"
           className="dsh-pipeline-tab"
@@ -366,18 +347,17 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
 
       {view === 'graph'
         ? (
-          <section className="dsh-pipeline-section">
-            <header className="dsh-pipeline-sectionHead">
-              <h2 className="dsh-pipeline-sectionTitle">{t('templates.graphTitle')}</h2>
-              <p className="dsh-pipeline-sectionHint">{t('templates.graphHint')}</p>
-            </header>
-            <DagGraph
-              tasks={graphTasks}
-              t={t}
-              exportName={`${template.id}-v${String(current)}`}
-              note={agents.size === 0 ? null : <span className="dsh-pipeline-dagNote">agent · {[...agents].join(', ')}</span>}
-            />
-          </section>
+          <DagGraph
+            tasks={graphTasks}
+            t={t}
+            exportName={`${template.id}-v${String(current)}`}
+            note={(
+              <span className="dsh-pipeline-dagNote">
+                {t('templates.graphHint')}
+                {agents.size === 0 ? '' : ` ${[...agents].join(', ')}`}
+              </span>
+            )}
+          />
         )
         : view === 'config'
           ? (
@@ -409,20 +389,18 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
             <tbody>
               {(selectedVersion?.tasks ?? []).map(task => (
                 <tr key={task.id}>
-                  <td className="dsh-pipeline-mono">{task.id}</td>
-                  <td>
+                  <td className="dsh-pipeline-mono" data-label="ID">{task.id}</td>
+                  <td data-label={t('task.owner')}>
                     {task.owner === undefined
                       ? <span className="dsh-pipeline-configUnset" title={t('task.ownerHint')}>{t('task.ownerUnset')}</span>
                       : <span title={t('task.ownerHint')}>{task.owner}</span>}
                   </td>
-                  <td>{task.dependsOn.length === 0 ? '—' : task.dependsOn.join(', ')}</td>
-                  <td className="dsh-pipeline-cellText">
+                  <td className="dsh-pipeline-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
+                  <td className="dsh-pipeline-cellText" data-label={t('task.output')}>
                     {task.subPipeline === undefined
                       ? task.output ?? task.do ?? ''
                       : (
                         <span className="dsh-pipeline-reference">
-                          <span className="dsh-pipeline-arrow">→</span>
-                          {' '}
                           <span className="dsh-pipeline-mono">{task.subPipeline.templateId}</span>
                           {' '}
                           <span className="dsh-pipeline-tag">
@@ -466,17 +444,22 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
                     const { done, total } = progressOf(run)
                     return (
                       <tr key={run.runId}>
-                        <td>
+                        <td data-label={t('runs.colName')}>
                           <button type="button" className="dsh-pipeline-link" onClick={() => { openRun(run.runId) }}>
                             <span className="dsh-pipeline-mono">{run.runId}</span>
                             <span className="dsh-pipeline-tag">{fill(t('templates.version'), { version: run.templateVersion })}</span>
                           </button>
                         </td>
-                        <td><span className="dsh-pipeline-status" data-status={run.status}>{runStatusLabel(t, run.status)}</span></td>
-                        <td className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</td>
-                        <td className="dsh-pipeline-cellText">{when(run.startedAt, locale)}</td>
-                        <td className="dsh-pipeline-mono">{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
-                        <td>
+                        <td data-label={t('runs.colStatus')}>
+                          <span className="dsh-pipeline-status" data-status={run.status}>
+                            <StatusMark status={run.status} />
+                            {runStatusLabel(t, run.status)}
+                          </span>
+                        </td>
+                        <td className="dsh-pipeline-mono" data-label={t('runs.colProgress')}>{fill(t('run.progress'), { done, total })}</td>
+                        <td className="dsh-pipeline-cellText" data-label={t('runs.colStarted')}>{when(run.startedAt, locale)}</td>
+                        <td className="dsh-pipeline-mono" data-label={t('runs.colDuration')}>{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
+                        <td data-label={t('runs.colActions')}>
                           <button type="button" className="dsh-pipeline-refresh" onClick={() => { openSession(run.sessionId) }}>
                             {t('runs.openSession')}
                           </button>
@@ -496,7 +479,6 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
 /**
  * Turn one template version into graph nodes.
  * @param version - the version, when the template has one.
- * @param t - translator.
  * @returns nodes with their authored edges and a subtitle naming their output.
  */
 function templateGraph(version: TemplateVersionView | undefined): DagGraphTask[] {

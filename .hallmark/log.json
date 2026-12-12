@@ -1,0 +1,21 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen: a sheet index, a sheet with a title block, a plan drawn at 1:1",
+  "theme": "Terrazzo (host palette; rules, radius 0, mono codes)",
+  "axes": "light/geometric-sans/cool",
+  "hero": "none (app screen)",
+  "nav": "one sheet head: name and line left, tab strip on the same rule; one ruled toolbar per screen",
+  "footer": "a read-only line under each sheet",
+  "imagery": "none: the product is the material, drawn from the Host catalog",
+  "photos": [],
+  "sections": "templates index, template sheet (plan/config/changes + node table + runs), instances table, run sheet (title block, plan, nodes, parameters), task sheet, session panel, preview sheet",
+  "signature": "the run plan as a plotted sheet: every node carries its plan coordinate, its state rule and its word, drawn at true size so twelve nodes stay readable",
+  "entry": "the operator console of a DAG pipeline service",
+  "fingerprint": "index-table / ruled-sheet / graph-first / mono-coordinates / zero-radius / host-palette",
+  "prompt": "an operator console for versioned DAG pipeline templates and their runs",
+  "date": "2026-12-12"
+ }
+]

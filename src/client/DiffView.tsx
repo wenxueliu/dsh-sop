@@ -69,7 +69,6 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
             ))}
           </select>
         </label>
-        <span className="dsh-pipeline-diffArrow" aria-hidden>→</span>
         <label className="dsh-pipeline-diffPicker">
           <span>{t('diff.to')}</span>
           <select
@@ -127,7 +126,7 @@ function summary(t: Translate, diff: ReturnType<typeof diffVersions>): string {
     fill(t('diff.countRemoved'), { n: counts.removed }),
     fill(t('diff.countChanged'), { n: counts.changed }),
     ...counts.defaults === 0 ? [] : [fill(t('diff.countDefaults'), { n: counts.defaults })],
-  ].join(' · ')
+  ].join(', ')
 }
 
 /**
@@ -145,18 +144,39 @@ function TaskSection({ title, tasks, t }: { title: string; tasks: readonly TaskD
       <ul className="dsh-pipeline-diffList">
         {tasks.map(task => (
           <li key={task.id} className="dsh-pipeline-diffItem" data-kind={task.kind}>
-            <div className="dsh-pipeline-diffItemHead">
-              <span className="dsh-pipeline-mono">{task.id}</span>
-              <span className="dsh-pipeline-diffBadge" data-kind={task.kind}>{t(`diff.kind.${task.kind}`)}</span>
-            </div>
-            {task.changes.length === 0
-              ? null
-              : <FieldList changes={task.changes} t={t} />}
+            {/* A changed instruction is paragraphs long, so each task is a
+                disclosure: the list stays scannable, the full pair is one click in
+                and needs no script to open. */}
+            <details className="dsh-pipeline-diffDisclosure">
+              <summary className="dsh-pipeline-diffItemHead">
+                <span className="dsh-pipeline-mono">{task.id}</span>
+                <span className="dsh-pipeline-diffBadge" data-kind={task.kind}>{t(`diff.kind.${task.kind}`)}</span>
+                {task.changes.length === 0
+                  ? null
+                  : <span className="dsh-pipeline-diffCount">{fieldNames(task.changes, t)}</span>}
+              </summary>
+              {task.changes.length === 0
+                ? null
+                : <FieldList changes={task.changes} t={t} />}
+            </details>
           </li>
         ))}
       </ul>
     </section>
   )
+}
+
+/**
+ * Name the fields a closed row changed, so the list reads as a tally rather than
+ * a count that has to be opened to mean anything.
+ * @param changes - the task's field changes.
+ * @param t - translator.
+ * @returns the field names, the last three folded into a count.
+ */
+function fieldNames(changes: readonly FieldChange[], t: Translate): string {
+  const names = changes.map(change => t(`diff.field.${change.field}` as never) || change.field)
+  const shown = names.slice(0, 3).join(', ')
+  return names.length <= 3 ? shown : `${shown}, +${String(names.length - 3)}`
 }
 
 /**
@@ -171,8 +191,7 @@ function FieldList({ changes, t }: { changes: readonly FieldChange[]; t: Transla
         <li key={change.field} className="dsh-pipeline-diffField">
           <span className="dsh-pipeline-diffFieldName">{t(`diff.field.${change.field}` as never) || change.field}</span>
           <span className="dsh-pipeline-diffBefore" title={change.before}>{emptyMarker(change.before)}</span>
-          <span className="dsh-pipeline-diffArrow" aria-hidden>→</span>
-          <span className="dsh-pipeline-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
+            <span className="dsh-pipeline-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
         </li>
       ))}
     </ul>

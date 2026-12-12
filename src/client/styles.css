@@ -1,1462 +1,1065 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Terrazzo (deal 3/3, seed operator-console-versioned-dag-d20e·86fbc79e·2026-12-12·r0) · redesign: full
+ * nav: a sheet head, the name beside the tab strip, then one ruled toolbar per screen · signature: the run's plan drawn as a plotted sheet, every node at its plan coordinate
+ * states: full, loading, empty, error on all three surfaces · terrazzo: host paper and ink, 1px rules, radius 0, mono for codes and coordinates
+ * axes: light/geometric-sans/cool · posture: restrained · contrast: pass
+ * sweep: Floor 0 FAIL · Reflex 0 · finish-review: subagent · 6 findings · 6 resolved · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S5 R5 V4 · weakest: E, the sheet chrome needed the graph to earn it; the toolbar, title block and node rules were cut back to one weight each */
+
 /*
- * Stylesheet for the pipeline panel and its Session-header entry. The build
- * embeds this file in the bundle's `meta().stylesheets`. Colors come from theme
- * aliases so light and dark themes stay consistent; class names are prefixed
- * because the sheet is global.
+ * Stylesheet for the Pipelines page, its Session panel and its header entry.
+ *
+ * The plugin renders inside the Host's own document, so nothing here paints the
+ * page: every surface is derived from the Host's own theme aliases, which keeps
+ * light and dark in step with the shell. Class names are prefixed because the
+ * sheet is global.
+ *
+ * The one material is the plotted sheet: paper, 1px rules, radius 0, a node at a
+ * plan coordinate, and the monospace face only for codes, counts and times.
  */
-.dsh-pipeline-root {
+
+:root {
+  /* Spacing: the 4px scale, and nothing off it. */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+
+  /* Type: an app scale at a 1.125 step, held fixed (no fluid heads). */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 17px;
+  --text-2xl: 19px;
+
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --z-sticky: 200;
+  --z-modal: 400;
+
+  /* Geometry: a drawing has square corners. */
+  --rule: 1px;
+  --rule-bar: 2px;
+  --measure: 1440px;
+
+  /* Fallbacks for the Host aliases. They are read only where a Host theme does
+     not define the alias itself; the mount points below map each one. */
+  --pl-paper-fallback: #fbfbfa;
+  --pl-paper-2-fallback: #f5f5f4;
+  --pl-paper-3-fallback: #efefee;
+  --pl-ink-fallback: #14161a;
+  --pl-ink-2-fallback: #55595f;
+  --pl-muted-fallback: #767b82;
+  --pl-faint-fallback: #9aa0a6;
+  --pl-rule-fallback: rgba(20, 22, 26, 0.14);
+  --pl-rule-soft-fallback: rgba(20, 22, 26, 0.07);
+  --pl-accent-fallback: #3f6fd8;
+  --pl-ok-fallback: #22c55e;
+  --pl-bad-fallback: #ec1313;
+  --pl-warn-fallback: #f59e0b;
+}
+
+/*
+ * The palette is declared on the plugin's own mount points rather than :root.
+ * The Host defines its --dsw-alias-* tokens on <body>, and a var() only sees the
+ * tokens that resolve on its own element, so :root would always fall back to the
+ * literals and the sheet would stay light inside a dark shell.
+ */
+.dsh-pipeline-pageWrap,
+.dsh-pipeline-root,
+.dsh-pipeline-buttonGroup,
+.dsh-pipeline-reviewAction {
+  /* Faces: the shell's own sans for text, monospace only for codes. */
+  --font-body: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif);
+  --font-mono: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+
+  /* Paper and ink, read from the Host theme so both modes follow the shell. The
+     page takes the Host's own canvas; wells step up one layer from it. */
+  --pl-paper: var(--dsw-alias-bg-base, var(--pl-paper-fallback));
+  --pl-paper-2: var(--dsw-alias-bg-layer-2, var(--pl-paper-2-fallback));
+  --pl-paper-3: var(--dsw-alias-bg-layer-3, var(--pl-paper-3-fallback));
+  --pl-ink: var(--dsw-alias-label-primary, var(--pl-ink-fallback));
+  --pl-ink-2: var(--dsw-alias-label-secondary, var(--pl-ink-2-fallback));
+  --pl-muted: color-mix(in oklab, var(--dsw-alias-label-tertiary, var(--pl-muted-fallback)) 62%, var(--pl-ink));
+  --pl-faint: color-mix(in oklab, var(--dsw-alias-label-quaternary, var(--pl-faint-fallback)) 52%, var(--pl-ink));
+  --pl-rule: var(--dsw-alias-border-l2, var(--pl-rule-fallback));
+  --pl-rule-soft: var(--dsw-alias-border-l1, var(--pl-rule-soft-fallback));
+  --pl-rule-ink: color-mix(in oklab, var(--pl-ink) 48%, transparent);
+  --pl-grid: color-mix(in oklab, var(--pl-ink) 7%, transparent);
+
+  /* One signal: the Host's blue marks selection, focus and the live node. */
+  --pl-accent: color-mix(in oklab, var(--dsw-alias-state-business-primary, var(--pl-accent-fallback)) 78%, var(--pl-ink));
+  --pl-accent-soft: color-mix(in oklab, var(--pl-accent) 12%, transparent);
+  --pl-hover: color-mix(in oklab, var(--pl-ink) 5%, transparent);
+  --pl-focus: color-mix(in oklab, var(--pl-accent) 72%, var(--pl-ink));
+
+  /* Run states, darkened toward the ink so a word stays legible on paper. */
+  --pl-ok: color-mix(in oklab, var(--dsw-alias-state-success-primary, var(--pl-ok-fallback)) 52%, var(--pl-ink));
+  --pl-bad: color-mix(in oklab, var(--dsw-alias-state-error-primary, var(--pl-bad-fallback)) 62%, var(--pl-ink));
+  --pl-warn: color-mix(in oklab, var(--dsw-alias-state-warn-primary, var(--pl-warn-fallback)) 58%, var(--pl-ink));
+  --pl-hold: color-mix(in oklab, var(--pl-accent) 70%, var(--pl-ink));
+}
+
+/*
+ * The Host owns the document; these two rules are the only ones that touch it.
+ * Clipping the viewport keeps a wide table from scrolling the whole shell
+ * sideways, which is what the Host already does for its own panes.
+ */
+html,
+body {
+  overflow-x: clip;
+}
+
+.dsh-pipeline-root,
+.dsh-pipeline-pageWrap {
   box-sizing: border-box;
-  height: 100%;
-  padding: 10px;
-  overflow: auto;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 1.4;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-}
-
-.dsh-pipeline-empty {
-  margin: 0;
-  padding: 8px 2px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-}
-
-/* Empty state: the panel can only observe runs, so say how to create one. */
-.dsh-pipeline-emptyHint {
-  margin: 10px 2px 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-}
-
-.dsh-pipeline-emptyExample {
-  margin: 8px 2px 0;
-  padding: 8px 10px;
-  border-left: 2px solid var(--dsw-alias-border-l2);
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  color: var(--pl-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
   line-height: 1.5;
-  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
 }
 
-.dsh-pipeline-runs,
-.dsh-pipeline-tasks {
+.dsh-pipeline-root *,
+.dsh-pipeline-pageWrap *,
+.dsh-pipeline-root *::before,
+.dsh-pipeline-pageWrap *::before,
+.dsh-pipeline-root *::after,
+.dsh-pipeline-pageWrap *::after {
+  box-sizing: border-box;
+}
+
+.dsh-pipeline-pageWrap :focus-visible,
+.dsh-pipeline-root :focus-visible {
+  outline: 2px solid var(--pl-focus);
+  outline-offset: 2px;
+}
+
+.dsh-pipeline-root h1,
+.dsh-pipeline-root h2,
+.dsh-pipeline-root h3,
+.dsh-pipeline-pageWrap h1,
+.dsh-pipeline-pageWrap h2,
+.dsh-pipeline-pageWrap h3 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.dsh-pipeline-root p,
+.dsh-pipeline-pageWrap p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.dsh-pipeline-root ul,
+.dsh-pipeline-pageWrap ul,
+.dsh-pipeline-root ol,
+.dsh-pipeline-pageWrap ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.dsh-pipeline-runs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.dsh-pipeline-root dl,
+.dsh-pipeline-pageWrap dl,
+.dsh-pipeline-root figure,
+.dsh-pipeline-pageWrap figure,
+.dsh-pipeline-root pre,
+.dsh-pipeline-pageWrap pre {
+  margin: 0;
 }
 
-.dsh-pipeline-run {
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  overflow: hidden;
-}
+/* ---- shared marks and text ------------------------------------------------ */
 
-.dsh-pipeline-runHeader {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dsh-pipeline-runHeader:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) {
-  .dsh-pipeline-runHeader:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.dsh-pipeline-chevron {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dsh-pipeline-chevron {
-    transition: none;
-  }
-}
-
-.dsh-pipeline-runHeader[aria-expanded='true'] .dsh-pipeline-chevron {
-  transform: rotate(90deg);
-}
-
-.dsh-pipeline-runTitle {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dsh-pipeline-runMeta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+/* Mono is the sheet's hand for codes, counts and times, never for prose. */
+.dsh-pipeline-mono {
+  font-family: var(--font-mono);
+  font-size: 0.94em;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 
-.dsh-pipeline-status[data-status='running'],
-.dsh-pipeline-task[data-status='in_progress'] .dsh-pipeline-taskIcon {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.dsh-pipeline-status[data-status='succeeded'] {
-  color: var(--dsw-alias-state-success-primary);
-}
-
-.dsh-pipeline-status[data-status='failed'],
-.dsh-pipeline-task[data-status='failed'] .dsh-pipeline-taskIcon {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.dsh-pipeline-status[data-status='aborted'],
-.dsh-pipeline-status[data-status='interrupted'] {
-  color: var(--dsw-alias-state-warn-primary);
-}
-
-/* A waiting gate is a decision owed by the reader, not a fault: it borrows the
-   warn tone so it stands out, and the ⏸ glyph carries the meaning without it. */
-.dsh-pipeline-status[data-status='awaiting_human'],
-.dsh-pipeline-task[data-status='awaiting_human'] .dsh-pipeline-taskIcon {
-  color: var(--dsw-alias-state-warn-primary);
-}
-
-.dsh-pipeline-task[data-status='awaiting_human'] .dsh-pipeline-taskTitle {
+.dsh-pipeline-strong {
   font-weight: 600;
 }
 
-.dsh-pipeline-gate {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 2px;
-  padding: 6px 8px;
-  border-left: 2px solid var(--dsw-alias-state-warn-primary);
-  background: var(--dsw-alias-bg-overlay);
-  border-radius: var(--dsw-radius-xs);
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.dsh-pipeline-gateTargets {
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 10px;
-  color: var(--dsw-alias-label-tertiary);
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-tasks {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 2px 10px 8px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-.dsh-pipeline-task {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-}
-
-.dsh-pipeline-taskIcon {
-  display: inline-flex;
-  flex: none;
-  color: var(--dsw-alias-state-idle-primary);
-}
-
-.dsh-pipeline-task[data-status='done'] .dsh-pipeline-taskIcon {
-  color: var(--dsw-alias-state-success-primary);
-}
-
-.dsh-pipeline-taskTitle {
+.dsh-pipeline-ellipsis {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dsh-pipeline-task[data-status='skipped'] .dsh-pipeline-taskTitle,
-.dsh-pipeline-task[data-status='pending'] .dsh-pipeline-taskTitle {
-  color: var(--dsw-alias-label-secondary);
+/* One mark per state, drawn as a shape so colour is never the only signal. */
+.dsh-pipeline-mark {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
 }
 
-.dsh-pipeline-duration {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.dsh-pipeline-markFill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.dsh-pipeline-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
-.dsh-pipeline-error {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-left: 22px;
-  color: var(--dsw-alias-state-error-primary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.dsh-pipeline-status[data-status="running"],
+.dsh-pipeline-status[data-status="in_progress"] {
+  color: var(--pl-accent);
 }
 
-.dsh-pipeline-output {
-  grid-column: 1 / -1;
-  padding-left: 22px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+.dsh-pipeline-status[data-status="awaiting_human"] {
+  color: var(--pl-hold);
 }
 
-.dsh-pipeline-output > summary {
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
+.dsh-pipeline-status[data-status="succeeded"],
+.dsh-pipeline-status[data-status="done"] {
+  color: var(--pl-ok);
 }
 
-.dsh-pipeline-output > summary:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
+.dsh-pipeline-status[data-status="failed"] {
+  color: var(--pl-bad);
 }
 
-.dsh-pipeline-output > pre {
-  box-sizing: border-box;
-  max-height: 200px;
-  margin: 4px 0 2px;
-  padding: 8px;
-  overflow: auto;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
+.dsh-pipeline-status[data-status="aborted"],
+.dsh-pipeline-status[data-status="interrupted"],
+.dsh-pipeline-status[data-status="skipped"],
+.dsh-pipeline-status[data-status="pending"] {
+  color: var(--pl-muted);
 }
 
-.dsh-pipeline-button {
+.dsh-pipeline-tag {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 28px;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  max-width: 100%;
+  padding: 0 var(--space-2xs);
+  border: var(--rule) solid var(--pl-rule);
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  white-space: nowrap;
 }
 
-.dsh-pipeline-button:focus-visible {
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-interactive-bg-hover);
+.dsh-pipeline-tag[data-kind="HARD"],
+.dsh-pipeline-tag[data-kind="LOOP"] {
+  border-color: var(--pl-bad);
+  color: var(--pl-bad);
 }
 
-@media (hover: hover) {
-  .dsh-pipeline-button:hover {
-    color: var(--dsw-alias-label-secondary);
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
+.dsh-pipeline-tag[data-kind="SILENT"],
+.dsh-pipeline-tag[data-kind="CASCADE"] {
+  border-color: var(--pl-warn);
+  color: var(--pl-warn);
 }
 
-.dsh-pipeline-button[data-active='true'] {
-  color: var(--dsw-alias-state-business-primary);
+.dsh-pipeline-duration {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
-.dsh-pipeline-button svg {
-  flex: none;
+.dsh-pipeline-configUnset {
+  color: var(--pl-faint);
 }
 
-/* Pipelines page: a full main panel, laid out like the host's own management
- * pages — a page header, then one list. */
-.dsh-pipeline-page {
-  box-sizing: border-box;
-  height: 100%;
-  padding: 24px 28px 32px;
-  overflow: auto;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 1.5;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+/* ---- the page frame ------------------------------------------------------- */
+
+.dsh-pipeline-pageWrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: var(--space-lg) var(--space-lg) var(--space-xl);
+  background: var(--pl-paper);
+}
+
+/* The sheet head: name and line on the left, the tab strip on the same rule. */
+.dsh-pipeline-pageHead--page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding-bottom: 0;
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
 }
 
 .dsh-pipeline-pageHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
+  gap: var(--space-sm) var(--space-lg);
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
+}
+
+.dsh-pipeline-pageHeadMain {
+  min-width: 0;
 }
 
 .dsh-pipeline-pageTitle {
-  margin: 0;
-  font-size: 18px;
+  font-size: var(--text-2xl);
   font-weight: 600;
-  line-height: 1.35;
+  letter-spacing: -0.015em;
 }
 
 .dsh-pipeline-pageSubtitle {
-  margin: 4px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  margin-top: var(--space-2xs) !important;
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+  max-width: 72ch;
 }
 
 .dsh-pipeline-pageActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+  gap: var(--space-xs);
 }
 
 .dsh-pipeline-pageCount {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  color: var(--pl-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.dsh-pipeline-refresh,
-.dsh-pipeline-openSession {
-  padding: 4px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.dsh-pipeline-refresh:disabled {
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .dsh-pipeline-refresh:not(:disabled):hover,
-  .dsh-pipeline-openSession:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.dsh-pipeline-refresh:focus-visible,
-.dsh-pipeline-openSession:focus-visible,
-.dsh-pipeline-runToggle:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
-}
-
-.dsh-pipeline-pageNote {
+.dsh-pipeline-page {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  color: var(--dsw-alias-label-secondary);
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: var(--measure);
+  width: 100%;
+  margin-inline: auto;
+}
+
+.dsh-pipeline-pageWrap > .dsh-pipeline-page {
+  margin-top: var(--space-lg);
+}
+
+/* The read-only line closes the sheet, set as a plate edge rather than a card. */
+.dsh-pipeline-pageFoot {
+  margin-top: var(--space-xs) !important;
+  padding-top: var(--space-xs);
+  border-top: var(--rule) solid var(--pl-rule-soft);
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+  max-width: 88ch;
 }
 
 .dsh-pipeline-pageEmpty {
-  padding: 12px 0;
+  padding: var(--space-lg) 0;
+  border-top: var(--rule) solid var(--pl-rule-soft);
 }
 
-.dsh-pipeline-pageFoot {
-  margin: 20px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+.dsh-pipeline-empty {
+  color: var(--pl-ink-2);
+  font-size: var(--text-md);
 }
 
-/* The global row shares the run header's look but keeps its title clickable
- * and its meta row free to carry the "open session" action. */
-.dsh-pipeline-runHeaderGlobal {
+.dsh-pipeline-emptyHint {
+  margin-top: var(--space-2xs) !important;
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+  max-width: 72ch;
+}
+
+/* A notice is a plate: a 2px edge and the reading, never a tinted card. */
+.dsh-pipeline-pageNote {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 10px;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-left: var(--rule-bar) solid var(--pl-rule-ink);
+  background: var(--pl-paper-2);
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+  max-width: 96ch;
 }
 
-.dsh-pipeline-runToggle {
-  flex: 1 1 auto;
+.dsh-pipeline-emptyExample {
+  margin-top: var(--space-xs) !important;
+  padding: var(--space-xs) var(--space-sm);
+  border-left: var(--rule-bar) solid var(--pl-rule);
+  background: var(--pl-paper-2);
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* ---- tabs ----------------------------------------------------------------- */
+
+.dsh-pipeline-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+
+.dsh-pipeline-tabs[role="tablist"] {
+  border: 0;
+}
+
+.dsh-pipeline-tab {
+  position: relative;
+  padding: var(--space-xs) 0 var(--space-xs);
+  border: 0;
+  border-bottom: var(--rule-bar) solid transparent;
+  background: none;
+  color: var(--pl-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-tab:hover {
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-tab[aria-selected="true"] {
+  border-bottom-color: var(--pl-ink);
+  color: var(--pl-ink);
+  font-weight: 600;
+}
+
+.dsh-pipeline-tab:active {
+  color: var(--pl-ink-2);
+}
+
+/* The inner strip sits on the sheet, indented to the content's own edge. */
+.dsh-pipeline-inlineTabs {
+  gap: var(--space-lg);
+  margin-top: var(--space-xs);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-inlineTabs .dsh-pipeline-tab {
+  padding-block: var(--space-2xs);
+  font-size: var(--text-sm);
+}
+
+/* ---- controls ------------------------------------------------------------- */
+
+.dsh-pipeline-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule-ink);
+  background: var(--pl-paper);
+  color: var(--pl-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out), transform var(--dur-micro) var(--ease-out);
+}
+
+.dsh-pipeline-refresh:hover {
+  background: var(--pl-ink);
+  color: var(--pl-paper);
+}
+
+.dsh-pipeline-refresh:active {
+  transform: translateY(1px);
+}
+
+.dsh-pipeline-refresh:disabled {
+  border-color: var(--pl-rule);
+  color: var(--pl-muted);
+  background: var(--pl-paper-2);
+  cursor: not-allowed;
+}
+
+.dsh-pipeline-refresh:disabled:hover {
+  background: var(--pl-paper-2);
+  color: var(--pl-muted);
+}
+
+.dsh-pipeline-iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: var(--rule) solid transparent;
+  background: none;
+  color: var(--pl-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-in-out), border-color var(--dur-micro) var(--ease-in-out), transform var(--dur-micro) var(--ease-out);
+}
+
+.dsh-pipeline-iconButton:hover,
+.dsh-pipeline-iconButton[data-active="true"] {
+  border-color: var(--pl-rule);
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-iconButton:active {
+  transform: translateY(1px);
+}
+
+/* A link that is a button: reads as the row, underlines on hover only. */
+.dsh-pipeline-link {
+  display: block;
+  width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.dsh-pipeline-openSession {
-  flex-shrink: 0;
+.dsh-pipeline-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
 }
 
-/* ---- DAG graph ------------------------------------------------------- */
-
-.dsh-pipeline-dag {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-2);
-  overflow: hidden;
+.dsh-pipeline-link:active {
+  color: var(--pl-ink-2);
 }
 
-.dsh-pipeline-dag[data-expanded='true'] {
-  border-radius: 0;
-  background: var(--dsw-alias-bg-base);
-}
-
-.dsh-pipeline-dagBar {
-  display: flex;
+.dsh-pipeline-linkInline {
+  display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-}
-
-.dsh-pipeline-dagLegend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-}
-
-.dsh-pipeline-dagLegendItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.dsh-pipeline-dagLegendItem[data-status='in_progress'] { color: var(--dsw-alias-state-business-primary); }
-.dsh-pipeline-dagLegendItem[data-status='done'] { color: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-dagLegendItem[data-status='failed'] { color: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-dagLegendItem[data-status='skipped'] { color: var(--dsw-alias-state-warn-primary); }
-.dsh-pipeline-dagLegendItem[data-status='awaiting_human'] { color: var(--dsw-alias-state-warn-primary); }
-
-.dsh-pipeline-dagNote {
-  color: var(--dsw-alias-label-quaternary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-}
-
-.dsh-pipeline-dagTools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-}
-
-.dsh-pipeline-iconButton {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.dsh-pipeline-iconButton[data-active='true'] {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-@media (hover: hover) {
-  .dsh-pipeline-iconButton:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-  }
-}
-
-.dsh-pipeline-iconButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -2px;
-}
-
-.dsh-pipeline-dagZoom {
-  min-width: 34px;
-  color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 11px;
-  text-align: center;
-}
-
-.dsh-pipeline-dagBody {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  gap: 0;
-}
-
-.dsh-pipeline-dagCanvas {
-  display: flex;
-  min-width: 0;
-  min-height: 200px;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
-  overflow: auto;
-  background-image: radial-gradient(circle, var(--dsw-alias-border-l2) 1px, transparent 1px);
-  background-size: 16px 16px;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
-}
-
-.dsh-pipeline-dag[data-expanded='true'] .dsh-pipeline-dagCanvas {
-  height: calc(100vh - 40px);
-}
-
-.dsh-pipeline-dagSvg {
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  max-height: 340px;
-  transform-origin: center center;
-  transition: transform 120ms ease;
-}
-
-.dsh-pipeline-dag[data-expanded='true'] .dsh-pipeline-dagSvg {
-  max-height: calc(100vh - 72px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dsh-pipeline-dagSvg { transition: none; }
-}
-
-.dsh-pipeline-dagGroups {
-  pointer-events: none;
-}
-
-/* A spliced template's frame: dashed, muted, and behind both edges and nodes. It
-   marks reuse, not a scheduling boundary — the run is one flat pipeline. */
-.dsh-pipeline-dagGroupBox {
-  fill: var(--dsw-alias-bg-layer-2);
-  fill-opacity: 0.35;
-  stroke: var(--dsw-alias-border-l3);
-  stroke-width: 1;
-  stroke-dasharray: 6 4;
-}
-
-.dsh-pipeline-dagGroup[data-tone='1'] .dsh-pipeline-dagGroupBox { stroke-dasharray: 2 4; }
-.dsh-pipeline-dagGroup[data-tone='2'] .dsh-pipeline-dagGroupBox { stroke-dasharray: 9 3 2 3; }
-
-.dsh-pipeline-dagGroupLabel {
-  fill: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-}
-
-.dsh-pipeline-instances {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.dsh-pipeline-reference {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.dsh-pipeline-arrow {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.dsh-pipeline-dagEdge {
-  fill: none;
-  stroke: var(--dsw-alias-border-l3);
-  stroke-width: 1.4;
-  color: var(--dsw-alias-border-l3);
-}
-
-.dsh-pipeline-dagEdge[data-status='in_progress'] {
-  stroke: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
-  stroke-dasharray: 5 4;
-  animation: dsh-pipeline-dagFlow 700ms linear infinite;
-}
-
-@keyframes dsh-pipeline-dagFlow {
-  to { stroke-dashoffset: -9; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dsh-pipeline-dagEdge[data-status='in_progress'] {
-    animation: none;
-    stroke-dasharray: none;
-  }
-}
-.dsh-pipeline-dagEdge[data-status='done'] { stroke: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-dagEdge[data-status='failed'] { stroke: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-dagEdge[data-status='skipped'] { stroke: var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-state-warn-primary); }
-
-.dsh-pipeline-dagNode {
-  cursor: pointer;
-}
-
-.dsh-pipeline-dagNodeBox {
-  fill: var(--dsw-alias-bg-layer-1);
-  stroke: var(--dsw-alias-border-l2);
-  stroke-width: 1.2;
-}
-
-.dsh-pipeline-dagNode:focus-visible .dsh-pipeline-dagNodeBox,
-.dsh-pipeline-dagNode[data-selected='true'] .dsh-pipeline-dagNodeBox {
-  stroke: var(--dsw-alias-state-business-primary);
-  stroke-width: 2;
-}
-
-.dsh-pipeline-dagNode[data-status='done'] .dsh-pipeline-dagNodeBox { stroke: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-dagNode[data-status='failed'] .dsh-pipeline-dagNodeBox { stroke: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-dagNode[data-status='in_progress'] .dsh-pipeline-dagNodeBox { stroke: var(--dsw-alias-state-business-primary); }
-/* Dashed: the node is finished, but its release is not the graph's to decide. */
-.dsh-pipeline-dagNode[data-status='awaiting_human'] .dsh-pipeline-dagNodeBox {
-  stroke: var(--dsw-alias-state-warn-primary);
-  stroke-dasharray: 4 3;
-}
-
-.dsh-pipeline-dagDot { fill: var(--dsw-alias-label-tertiary); }
-.dsh-pipeline-dagNode[data-status='done'] .dsh-pipeline-dagDot { fill: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-dagNode[data-status='failed'] .dsh-pipeline-dagDot { fill: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-dagNode[data-status='in_progress'] .dsh-pipeline-dagDot { fill: var(--dsw-alias-state-business-primary); }
-.dsh-pipeline-dagNode[data-status='awaiting_human'] .dsh-pipeline-dagDot { fill: var(--dsw-alias-state-warn-primary); }
-
-.dsh-pipeline-dagState {
-  fill: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-}
-
-.dsh-pipeline-dagTitle {
-  fill: var(--dsw-alias-label-primary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.dsh-pipeline-dagSubtitle {
-  fill: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-}
-
-.dsh-pipeline-dagPause rect {
-  fill: var(--dsw-alias-state-warn-primary);
-}
-
-.dsh-pipeline-dagRound {
-  fill: var(--dsw-alias-state-warn-primary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-  font-weight: 600;
-}
-
-/* The accountable person is metadata, not state: muted, and never competing with
-   the title or the status line for attention. */
-.dsh-pipeline-owner {
-  display: inline-block;
-  margin-left: 6px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.dsh-pipeline-dagOwner {
-  fill: var(--dsw-alias-label-quaternary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-}
-
-.dsh-pipeline-dagEmpty {
-  margin: 0;
-  padding: 24px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-
-.dsh-pipeline-dagAside {
-  display: flex;
-  width: 220px;
-  flex: none;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-left: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
-  font-size: 12px;
-  overflow: auto;
-}
-
-.dsh-pipeline-dagAsideHead {
-  display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-2xs);
+  width: auto;
 }
 
-.dsh-pipeline-dagAsideId {
-  color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-dagAsideTitle {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-dagAsideMeta {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-dagAsideDetail {
-  margin: 0;
-  padding-top: 6px;
-  border-top: 1px dashed var(--dsw-alias-border-l1);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  max-height: 160px;
-  overflow: auto;
-}
-
-/* The sidebar panel sizes the aside away rather than shrinking the graph. */
-.dsh-pipeline-root .dsh-pipeline-dagAside { display: none; }
-.dsh-pipeline-root .dsh-pipeline-dagSvg { max-height: 220px; }
-.dsh-pipeline-root .dsh-pipeline-dagLegend { display: none; }
-
-/* ---- Page tabs, cards, tables ---------------------------------------- */
-
-.dsh-pipeline-pageWrap {
+.dsh-pipeline-cellBlock {
   display: flex;
-  height: 100%;
   flex-direction: column;
-  min-height: 0;
+  gap: var(--space-3xs);
 }
 
-.dsh-pipeline-tabs {
+.dsh-pipeline-rowTitle {
   display: flex;
-  flex: none;
-  gap: 4px;
-  padding: 10px 28px 0;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-md);
 }
 
-.dsh-pipeline-tab {
-  padding: 6px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 13px;
+.dsh-pipeline-rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+/* The row's own id already opens it; the second destination stays quiet. */
+.dsh-pipeline-rowActions .dsh-pipeline-refresh + .dsh-pipeline-refresh {
+  border-color: transparent;
+  color: var(--pl-ink-2);
+}
+
+.dsh-pipeline-rowActions .dsh-pipeline-refresh + .dsh-pipeline-refresh:hover {
+  border-color: var(--pl-ink);
+  background: var(--pl-ink);
+  color: var(--pl-paper);
+}
+
+.dsh-pipeline-versionPicker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.dsh-pipeline-versionChip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule);
+  background: var(--pl-paper);
+  color: var(--pl-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out), transform var(--dur-micro) var(--ease-out);
 }
 
-.dsh-pipeline-tab[aria-selected='true'] {
-  border-bottom-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 500;
+.dsh-pipeline-versionChip:hover {
+  border-color: var(--pl-rule-ink);
+  color: var(--pl-ink);
 }
 
-@media (hover: hover) {
-  .dsh-pipeline-tab:hover { color: var(--dsw-alias-label-primary); }
+.dsh-pipeline-versionChip:active {
+  transform: translateY(1px);
 }
 
-.dsh-pipeline-tab:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -2px;
+.dsh-pipeline-versionChip[aria-pressed="true"] {
+  border-color: var(--pl-accent);
+  background: var(--pl-accent-soft);
+  color: var(--pl-ink);
 }
 
-.dsh-pipeline-pageWrap .dsh-pipeline-page { flex: 1; min-height: 0; }
+.dsh-pipeline-versionChip[data-missing="true"] {
+  border-style: dashed;
+  color: var(--pl-muted);
+}
+
+/* ---- toolbar: search, filters, count -------------------------------------- */
 
 .dsh-pipeline-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--space-xs) var(--space-sm);
+  padding-bottom: var(--space-xs);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-toolbarSpacer {
+  flex: 1 1 auto;
 }
 
 .dsh-pipeline-search {
   display: inline-flex;
-  min-width: 220px;
-  flex: 1 1 220px;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  color: var(--dsw-alias-label-tertiary);
-  background: var(--dsw-alias-bg-layer-1);
+  gap: var(--space-xs);
+  height: 28px;
+  min-width: 0;
+  flex: 1 1 260px;
+  max-width: 420px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule);
+  background: var(--pl-paper);
+  color: var(--pl-muted);
+  transition: border-color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-search:focus-within {
+  border-color: var(--pl-accent);
 }
 
 .dsh-pipeline-search input {
   width: 100%;
-  padding: 5px 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
   border: 0;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
+  outline: 0;
+  background: none;
+  color: var(--pl-ink);
   font: inherit;
-  font-size: 12px;
-  outline: none;
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-search input::placeholder {
+  color: var(--pl-faint);
+}
+
+.dsh-pipeline-search input:focus-visible {
+  outline: 0;
+}
+
+.dsh-pipeline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-pipeline-toggle input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--pl-accent);
+  cursor: pointer;
 }
 
 .dsh-pipeline-chips {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-2xs);
 }
 
 .dsh-pipeline-chip {
-  padding: 4px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule);
+  background: var(--pl-paper);
+  color: var(--pl-ink-2);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out), border-color var(--dur-micro) var(--ease-in-out), transform var(--dur-micro) var(--ease-out);
 }
 
-.dsh-pipeline-chip[aria-pressed='true'] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+.dsh-pipeline-chip:hover {
+  border-color: var(--pl-rule-ink);
+  color: var(--pl-ink);
 }
 
-.dsh-pipeline-chip:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
+.dsh-pipeline-chip:active {
+  transform: translateY(1px);
 }
 
-.dsh-pipeline-cards {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  list-style: none;
+.dsh-pipeline-chip[aria-pressed="true"] {
+  border-color: var(--pl-ink);
+  background: var(--pl-ink);
+  color: var(--pl-paper);
 }
 
-.dsh-pipeline-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
+/* ---- tables --------------------------------------------------------------- */
+
+.dsh-pipeline-tableWrap {
+  width: 100%;
+  overflow-x: auto;
 }
 
-.dsh-pipeline-cardBody {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+.dsh-pipeline-table {
+  width: 100%;
+  border-collapse: collapse;
   text-align: left;
-  cursor: pointer;
 }
 
-.dsh-pipeline-cardBody:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-  border-radius: var(--dsw-radius-sm);
-}
-
-.dsh-pipeline-cardHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dsh-pipeline-cardTitle {
-  font-size: 14px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-cardBadge,
-.dsh-pipeline-tag {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 999px;
-  color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 10px;
+.dsh-pipeline-table th {
+  padding: var(--space-xs) var(--space-xs);
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
+  color: var(--pl-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   white-space: nowrap;
 }
 
-/* Attempts and classified failures: one line of small tags beside a status word,
-   so "tried twice, then gave up" and "skipped because upstream failed" both read
-   without opening the node. */
-.dsh-pipeline-attempts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
+.dsh-pipeline-table td {
+  padding: var(--space-xs) var(--space-xs);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+  vertical-align: top;
+  font-size: var(--text-sm);
 }
 
-.dsh-pipeline-attempts .dsh-pipeline-tag,
-.dsh-pipeline-status + .dsh-pipeline-tag {
-  margin-left: 4px;
+.dsh-pipeline-table tbody tr {
+  transition: background-color var(--dur-micro) var(--ease-in-out);
 }
 
-/* A failure kind is a state, so it may carry colour — but the label always says
-   which kind, because colour alone is not a label. */
-.dsh-pipeline-tag[data-kind='LOOP'],
-.dsh-pipeline-tag[data-kind='HARD'] {
-  border-color: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-state-error-primary);
+.dsh-pipeline-table tbody tr:hover {
+  background: var(--pl-hover);
 }
 
-.dsh-pipeline-tag[data-kind='SILENT'] {
-  border-color: var(--dsw-alias-state-warning-primary, var(--dsw-alias-border-l1));
+.dsh-pipeline-table tbody tr[data-selected="true"] {
+  background: var(--pl-accent-soft);
 }
 
-.dsh-pipeline-tag[data-kind='CASCADE'] {
-  border-style: dashed;
+.dsh-pipeline-table tbody tr:last-child td {
+  border-bottom-color: var(--pl-rule);
 }
 
-/* A restored node is not fresh work; the muted outline says so. */
-.dsh-pipeline-tag[data-restored='true'] {
-  border-style: dashed;
-  color: var(--dsw-alias-label-tertiary);
+.dsh-pipeline-colNum,
+.dsh-pipeline-table th.dsh-pipeline-colNum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-.dsh-pipeline-cardId,
-.dsh-pipeline-mono {
-  color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 11px;
-  overflow-wrap: anywhere;
+.dsh-pipeline-runId {
+  white-space: nowrap;
+}
+
+.dsh-pipeline-indexNo {
+  width: 44px;
+  color: var(--pl-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-cardId {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
 }
 
 .dsh-pipeline-cardText {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+  max-width: 78ch;
+  overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
-.dsh-pipeline-cardMeta {
+.dsh-pipeline-cardBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-2xs);
+  border: var(--rule) solid var(--pl-rule);
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.dsh-pipeline-cardBadge--archived {
+  border-style: dashed;
+}
+
+.dsh-pipeline-table td .dsh-pipeline-ellipsis {
+  max-width: 30ch;
+}
+
+.dsh-pipeline-cellText {
+  max-width: 44ch;
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.dsh-pipeline-progress {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 72px;
 }
 
-.dsh-pipeline-miniGraph {
+.dsh-pipeline-meter {
+  display: block;
   width: 100%;
-  height: 26px;
+  height: 3px;
+  background: var(--pl-rule);
 }
 
-/* The mini graph is a shape, not a surface: `fill-l*` resolve to a near-black
-   ink in this theme, which turned every node into a solid block. An unfilled
-   rect with a light wash and a border reads as "a node" at 12×16px, which is the
-   only thing this preview has room to say. */
-.dsh-pipeline-miniNode {
-  fill: var(--dsw-alias-bg-layer-1, transparent);
-  fill-opacity: 0.9;
-  stroke: var(--dsw-alias-border-l2);
+.dsh-pipeline-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--pl-ink-2);
 }
 
-.dsh-pipeline-miniNode[data-linked='true'] {
-  fill: var(--dsw-alias-state-business-primary);
-  fill-opacity: 0.14;
-  stroke: var(--dsw-alias-state-business-primary);
+.dsh-pipeline-meter > span[data-status="running"],
+.dsh-pipeline-meter > span[data-status="in_progress"] {
+  background: var(--pl-accent);
 }
+
+.dsh-pipeline-meter > span[data-status="succeeded"],
+.dsh-pipeline-meter > span[data-status="done"] {
+  background: var(--pl-ok);
+}
+
+.dsh-pipeline-meter > span[data-status="failed"] {
+  background: var(--pl-bad);
+}
+
+.dsh-pipeline-meter > span[data-status="awaiting_human"] {
+  background: var(--pl-hold);
+}
+
+.dsh-pipeline-runtime {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-runtimeModel {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-runtimeExtra {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-attempts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-top: var(--space-2xs);
+}
+
+.dsh-pipeline-owner {
+  margin-left: var(--space-xs);
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- the title block ------------------------------------------------------ */
 
 .dsh-pipeline-facts {
-  display: grid;
-  margin: 0 0 14px;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border: var(--rule) solid var(--pl-rule-ink);
+  background: var(--pl-paper);
 }
 
 .dsh-pipeline-facts > div {
-  padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
+  flex: 1 1 148px;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-left: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-facts > div:first-child {
+  border-left: 0;
 }
 
 .dsh-pipeline-facts dt {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 .dsh-pipeline-facts dd {
-  margin: 4px 0 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  margin: var(--space-3xs) 0 0;
+  color: var(--pl-ink);
+  font-size: var(--text-sm);
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
-.dsh-pipeline-taskActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.dsh-pipeline-instances {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
 }
 
-/* The panel column is narrow, so this action is an icon for the same reason the
-   duration beside it is abbreviated: the task title keeps the space. It carries
-   a faint border so it reads as a control rather than as another fact, which is
-   the difference between a discoverable action and a decoration. */
-.dsh-pipeline-taskAside {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-
-.dsh-pipeline-taskAside:hover {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-link);
-}
-
-.dsh-pipeline-taskAside:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
-}
+/* ---- sections ------------------------------------------------------------- */
 
 .dsh-pipeline-section {
-  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: var(--rule) solid var(--pl-rule-ink);
 }
 
 .dsh-pipeline-sectionHead {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-3xs) var(--space-sm);
 }
 
 .dsh-pipeline-sectionTitle {
-  margin: 0;
-  font-size: 13px;
+  flex: 1 0 auto;
+  font-size: var(--text-lg);
   font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .dsh-pipeline-sectionHint {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  flex: 1 1 100%;
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+  max-width: 76ch;
 }
 
-.dsh-pipeline-tableWrap {
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  overflow: auto;
+.dsh-pipeline-sectionHead > .dsh-pipeline-refresh {
+  margin-left: auto;
 }
 
-.dsh-pipeline-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
+/* ---- the sheet: a rail and the work beside it ----------------------------- */
 
-.dsh-pipeline-table th {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-tertiary);
-  font-weight: 500;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.dsh-pipeline-table td {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-  color: var(--dsw-alias-label-secondary);
-  vertical-align: top;
-}
-
-.dsh-pipeline-table tbody tr:last-child td { border-bottom: 0; }
-.dsh-pipeline-table tbody tr[data-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
-
-.dsh-pipeline-cellText {
-  max-width: 420px;
-  line-height: 1.5;
-}
-
-.dsh-pipeline-strong { font-weight: 500; }
-
-.dsh-pipeline-ellipsis {
-  display: inline-block;
-  max-width: 200px;
-  overflow: hidden;
-  vertical-align: bottom;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dsh-pipeline-link {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dsh-pipeline-link:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-
-.dsh-pipeline-rowActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.dsh-pipeline-meter {
-  display: block;
-  width: 72px;
-  height: 3px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--dsw-alias-fill-l2);
-  overflow: hidden;
-}
-
-.dsh-pipeline-meter > span {
-  display: block;
-  height: 100%;
-  background: var(--dsw-alias-state-business-primary);
-}
-
-.dsh-pipeline-meter > span[data-status='succeeded'] { background: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-meter > span[data-status='failed'] { background: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-meter > span[data-status='aborted'] { background: var(--dsw-alias-state-warn-primary); }
-
-.dsh-pipeline-versionPicker {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.dsh-pipeline-versionChip {
-  padding: 1px 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.dsh-pipeline-versionChip[aria-pressed='true'] {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-label-primary);
-}
-
-.dsh-pipeline-versionChip:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
-}
-
-.dsh-pipeline-pre {
-  box-sizing: border-box;
-  max-height: 260px;
-  margin: 0;
-  padding: 10px;
-  overflow: auto;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-errorCell {
-  display: block;
-  margin: 0 0 4px;
-  padding: 0;
-}
-
-.dsh-pipeline-output > summary { overflow-wrap: anywhere; }
-
-.dsh-pipeline-buttonGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-}
-
-.dsh-pipeline-buttonMore {
-  padding: 0 4px;
-  font-size: 11px;
-}
-
-/* ---- Template configuration view -------------------------------------- */
-
-.dsh-pipeline-inlineTabs {
-  margin: 0 0 12px;
-  padding: 0;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-}
-
-.dsh-pipeline-config {
-  display: flex;
-  flex-direction: column;
-}
-
-.dsh-pipeline-configRaw {
-  max-height: 420px;
-}
-
-.dsh-pipeline-configValue {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  max-width: 100%;
-}
-
-.dsh-pipeline-configLayer {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 999px;
-  color: var(--dsw-alias-label-quaternary);
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-/* The layer tag carries meaning beyond its colour: plugin, template, and task
- * each read differently, and the text is always present. */
-.dsh-pipeline-configValue[data-layer='template'] .dsh-pipeline-configLayer {
-  color: var(--dsw-alias-state-business-primary);
-  border-color: var(--dsw-alias-state-business-primary);
-}
-
-.dsh-pipeline-configValue[data-layer='task'] .dsh-pipeline-configLayer {
-  color: var(--dsw-alias-state-success-primary);
-  border-color: var(--dsw-alias-state-success-primary);
-}
-
-.dsh-pipeline-configUnset {
-  color: var(--dsw-alias-label-quaternary);
-}
-
-.dsh-pipeline-configLayers {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-/* Run detail: the runtime a task actually started with. */
-.dsh-pipeline-runtime {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.dsh-pipeline-runtimeModel {
-  overflow-wrap: anywhere;
-}
-
-.dsh-pipeline-runtimeExtra {
-  color: var(--dsw-alias-label-quaternary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 10px;
-}
-
-/* ---- Version diff ------------------------------------------------------ */
-
-.dsh-pipeline-diff {
-  display: flex;
-  flex-direction: column;
-}
-
-.dsh-pipeline-diffPicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-
-.dsh-pipeline-diffPicker select {
-  padding: 4px 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-}
-
-.dsh-pipeline-diffArrow {
-  color: var(--dsw-alias-label-quaternary);
-  font-size: 12px;
-}
-
-.dsh-pipeline-diffCounts {
-  color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 11px;
-}
-
-.dsh-pipeline-diffList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dsh-pipeline-diffItem {
-  padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-left-width: 3px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.dsh-pipeline-diffItem[data-kind='added'] { border-left-color: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-diffItem[data-kind='removed'] { border-left-color: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-diffItem[data-kind='changed'] { border-left-color: var(--dsw-alias-state-business-primary); }
-
-.dsh-pipeline-diffItemHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dsh-pipeline-diffBadge {
-  padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.dsh-pipeline-diffBadge[data-kind='added'] { color: var(--dsw-alias-state-success-primary); }
-.dsh-pipeline-diffBadge[data-kind='removed'] { color: var(--dsw-alias-state-error-primary); }
-.dsh-pipeline-diffBadge[data-kind='changed'] { color: var(--dsw-alias-state-business-primary); }
-
-.dsh-pipeline-diffFields {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-}
-
-.dsh-pipeline-diffField {
+.dsh-pipeline-sheet {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 6px;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+  padding-top: var(--space-sm);
+  border-top: var(--rule) solid var(--pl-rule-ink);
 }
 
-.dsh-pipeline-diffFieldName {
-  color: var(--dsw-alias-label-tertiary);
+.dsh-pipeline-sheetRail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
 }
 
-.dsh-pipeline-diffBefore,
-.dsh-pipeline-diffAfter {
-  overflow: hidden;
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dsh-pipeline-sheetRail .dsh-pipeline-facts {
+  flex-direction: column;
 }
 
-.dsh-pipeline-diffBefore {
-  color: var(--dsw-alias-state-error-primary);
-  text-decoration: line-through;
-  text-decoration-color: var(--dsw-alias-border-l2);
+.dsh-pipeline-sheetRail .dsh-pipeline-facts > div {
+  flex: 0 0 auto;
+  border-left: 0;
+  border-top: var(--rule) solid var(--pl-rule-soft);
 }
 
-.dsh-pipeline-diffAfter { color: var(--dsw-alias-state-success-primary); }
+.dsh-pipeline-sheetRail .dsh-pipeline-facts > div:first-child {
+  border-top: 0;
+}
 
-/* ---- Task detail ------------------------------------------------------- */
+.dsh-pipeline-sheetMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+
+.dsh-pipeline-sheetMain .dsh-pipeline-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---- a task sheet --------------------------------------------------------- */
 
 .dsh-pipeline-taskDetail {
   display: flex;
   flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
 }
 
 .dsh-pipeline-taskHead {
@@ -1464,199 +1067,1413 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: var(--space-sm) var(--space-lg);
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
 }
 
-.dsh-pipeline-taskHeadMain { min-width: 0; }
-
-.dsh-pipeline-taskHeadTitle {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.dsh-pipeline-taskHeadMain {
+  min-width: 0;
 }
 
 .dsh-pipeline-taskHeadId {
-  margin: 2px 0 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  display: block;
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+  letter-spacing: 0.02em;
+}
+
+.dsh-pipeline-taskHeadTitle {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-xl);
+  font-weight: 600;
 }
 
 .dsh-pipeline-taskHeadActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2xs);
 }
 
 .dsh-pipeline-taskDeps {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2xs);
 }
 
-.dsh-pipeline-versionChip[data-missing='true'] {
-  border-style: dashed;
-  color: var(--dsw-alias-state-error-primary);
-  cursor: default;
+.dsh-pipeline-taskFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-sm);
+  max-width: none;
 }
 
-.dsh-pipeline-linkInline {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 6px;
+/* ---- the graph sheet ------------------------------------------------------ */
+
+.dsh-pipeline-dag {
+  display: flex;
+  flex-direction: column;
+  border: var(--rule) solid var(--pl-rule-ink);
+  background: var(--pl-paper);
+  min-width: 0;
 }
 
-.dsh-pipeline-linkInline:hover { text-decoration: underline; }
-
-/* ---------------------------------------------------------------- *
- * Pending-confirmation preview: the graph of a draft under review.  *
- * ---------------------------------------------------------------- */
-
-.dsh-pipeline-previewHead {
-  margin: 0 0 10px;
+.dsh-pipeline-dag[data-expanded="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  height: 100%;
+  border: 0;
 }
 
-.dsh-pipeline-previewTitle {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 15px;
+.dsh-pipeline-dagBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-2xs) var(--space-sm);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-dagLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-sm);
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-dagLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  white-space: nowrap;
+}
+
+.dsh-pipeline-dagLegendItem[data-status="running"],
+.dsh-pipeline-dagLegendItem[data-status="in_progress"] {
+  color: var(--pl-accent);
+}
+
+.dsh-pipeline-dagLegendItem[data-status="done"] {
+  color: var(--pl-ok);
+}
+
+.dsh-pipeline-dagLegendItem[data-status="failed"] {
+  color: var(--pl-bad);
+}
+
+.dsh-pipeline-dagLegendItem[data-status="awaiting_human"] {
+  color: var(--pl-hold);
+}
+
+.dsh-pipeline-dagLegendItem[data-status="pending"],
+.dsh-pipeline-dagLegendItem[data-status="skipped"] {
+  color: var(--pl-muted);
+}
+
+.dsh-pipeline-dagLegendMark {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+
+.dsh-pipeline-dagNote {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-dagTools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3xs);
+}
+
+.dsh-pipeline-dagZoom {
+  min-width: 34px;
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.dsh-pipeline-dagBody {
+  display: flex;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The plan is drawn at its true size and scrolls: twelve nodes stay legible. */
+.dsh-pipeline-dagCanvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  background: var(--pl-paper);
+  scrollbar-width: thin;
+  scrollbar-color: var(--pl-rule-ink) transparent;
+}
+
+.dsh-pipeline-dag[data-expanded="true"] .dsh-pipeline-dagCanvas {
+  max-height: none;
+}
+
+.dsh-pipeline-dagScale {
+  transform-origin: 0 0;
+}
+
+.dsh-pipeline-dagSvg {
+  display: block;
+  transform-origin: 0 0;
+  color: var(--pl-muted);
+}
+
+.dsh-pipeline-dagGridLine {
+  fill: none;
+  stroke: var(--pl-grid);
+  stroke-width: 1;
+}
+
+.dsh-pipeline-dagGrid {
+  fill: url(#dsh-pipeline-grid);
+}
+
+.dsh-pipeline-dagNode {
+  cursor: pointer;
+}
+
+.dsh-pipeline-dagNodeBox {
+  fill: var(--pl-paper);
+  stroke: var(--pl-rule);
+  stroke-width: 1;
+  transition: stroke var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-dagNode:hover .dsh-pipeline-dagNodeBox,
+.dsh-pipeline-dagNode:focus-visible .dsh-pipeline-dagNodeBox {
+  stroke: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagNode[data-selected="true"] .dsh-pipeline-dagNodeBox {
+  stroke: var(--pl-accent);
+  stroke-width: 1.5;
+}
+
+.dsh-pipeline-dagNode:focus-visible {
+  outline: 0;
+}
+
+/* A node is focusable, so its ring is the box itself: 2px of the focus colour,
+   drawn at once and never faded in. */
+.dsh-pipeline-dagNode:focus-visible .dsh-pipeline-dagNodeBox {
+  stroke: var(--pl-focus);
+  stroke-width: 2;
+}
+
+.dsh-pipeline-dagNode:focus-visible .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-accent);
+}
+
+/* A 3px state rule down the node's edge: the one coloured surface on the sheet. */
+.dsh-pipeline-dagNodeRule {
+  fill: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagNode[data-status="in_progress"] .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-accent);
+}
+
+.dsh-pipeline-dagNode[data-status="done"] .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-ok);
+}
+
+.dsh-pipeline-dagNode[data-status="failed"] .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-bad);
+}
+
+.dsh-pipeline-dagNode[data-status="awaiting_human"] .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-hold);
+}
+
+.dsh-pipeline-dagNode[data-status="pending"] .dsh-pipeline-dagNodeRule,
+.dsh-pipeline-dagNode[data-status="skipped"] .dsh-pipeline-dagNodeRule {
+  fill: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagDot {
+  fill: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagPause rect {
+  fill: var(--pl-hold);
+}
+
+.dsh-pipeline-dagCoord {
+  fill: var(--pl-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+
+.dsh-pipeline-dagState {
+  fill: var(--pl-ink-2);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+}
+
+.dsh-pipeline-dagNode[data-status="in_progress"] .dsh-pipeline-dagState {
+  fill: var(--pl-accent);
+}
+
+.dsh-pipeline-dagNode[data-status="done"] .dsh-pipeline-dagState {
+  fill: var(--pl-ok);
+}
+
+.dsh-pipeline-dagNode[data-status="failed"] .dsh-pipeline-dagState {
+  fill: var(--pl-bad);
+}
+
+.dsh-pipeline-dagNode[data-status="awaiting_human"] .dsh-pipeline-dagState {
+  fill: var(--pl-hold);
+}
+
+.dsh-pipeline-dagTitle {
+  fill: var(--pl-ink);
+  font-family: var(--font-body);
+  font-size: 13px;
   font-weight: 600;
+}
+
+.dsh-pipeline-dagSubtitle {
+  fill: var(--pl-muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+}
+
+.dsh-pipeline-dagOwner {
+  fill: var(--pl-ink-2);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+}
+
+.dsh-pipeline-dagRound,
+.dsh-pipeline-dagCheck {
+  fill: var(--pl-muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+
+.dsh-pipeline-dagEdge {
+  fill: none;
+  stroke: var(--pl-rule-ink);
+  stroke-width: 1.2;
+  color: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagEdge[data-status="in_progress"] {
+  stroke: var(--pl-accent);
+  color: var(--pl-accent);
+  stroke-width: 1.6;
+}
+
+.dsh-pipeline-dagEdge[data-status="done"] {
+  stroke: var(--pl-ok);
+  color: var(--pl-ok);
+}
+
+.dsh-pipeline-dagEdge[data-status="failed"] {
+  stroke: var(--pl-bad);
+  color: var(--pl-bad);
+}
+
+.dsh-pipeline-dagEdge[data-status="skipped"] {
+  stroke-dasharray: 3 3;
+}
+
+.dsh-pipeline-dagGroupBox {
+  fill: none;
+  stroke: var(--pl-rule);
+  stroke-dasharray: 4 4;
+}
+
+.dsh-pipeline-dagGroup[data-tone="1"] .dsh-pipeline-dagGroupBox {
+  stroke: var(--pl-rule-ink);
+}
+
+.dsh-pipeline-dagGroupLabel {
+  fill: var(--pl-muted);
+  font-family: var(--font-body);
+  font-size: 10.5px;
+}
+
+/* The inspector is a plate beside the plan, not a card over it. */
+.dsh-pipeline-dagAside {
+  flex: 0 0 264px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-sm);
+  border-left: var(--rule) solid var(--pl-rule-soft);
+  background: var(--pl-paper);
+  min-width: 0;
+}
+
+.dsh-pipeline-dagAsideHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  padding-bottom: var(--space-2xs);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-dagAsideId {
+  color: var(--pl-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
-.dsh-pipeline-previewMeta {
-  margin: 4px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+.dsh-pipeline-dagAsideTitle {
+  margin-top: var(--space-2xs) !important;
+  color: var(--pl-ink);
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
-.dsh-pipeline-previewDescription {
-  margin: 6px 0 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+.dsh-pipeline-dagAsideMeta {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-dagAsideDetail {
+  max-height: 200px;
+  overflow: auto;
+  padding-top: var(--space-2xs);
+  border-top: var(--rule) solid var(--pl-rule-soft);
+  color: var(--pl-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-dagAside > .dsh-pipeline-refresh {
+  align-self: flex-start;
+  margin-top: var(--space-2xs);
+}
+
+.dsh-pipeline-dagEmpty {
+  padding: var(--space-lg);
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-dag[data-compact="true"] .dsh-pipeline-dagBar {
+  padding: var(--space-2xs) var(--space-xs);
+}
+
+.dsh-pipeline-dag[data-compact="true"] .dsh-pipeline-dagLegend {
+  gap: var(--space-2xs) var(--space-xs);
+}
+
+.dsh-pipeline-dag[data-compact="true"] .dsh-pipeline-dagBody {
+  flex-direction: column;
+}
+
+.dsh-pipeline-dag[data-compact="true"] .dsh-pipeline-dagCanvas {
+  /* the panel scrolls as one column; clipping the plan would cut a node in half */
+  max-height: none;
+}
+
+.dsh-pipeline-dag[data-compact="true"] .dsh-pipeline-dagAside {
+  flex: 1 1 auto;
+  border-left: 0;
+  border-top: var(--rule) solid var(--pl-rule-soft);
+}
+
+/* ---- notices for a gate or a failure -------------------------------------- */
+
+.dsh-pipeline-gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--rule) solid var(--pl-hold);
+  background: var(--pl-accent-soft);
+  color: var(--pl-ink);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-gate .dsh-pipeline-mark {
+  color: var(--pl-hold);
+}
+
+.dsh-pipeline-gateText {
+  flex: 1 1 40ch;
+  min-width: 0;
+}
+
+.dsh-pipeline-gateTargets {
+  color: var(--pl-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-error {
+  color: var(--pl-bad);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-errorCell {
+  display: block;
+  max-width: 52ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
-/* The graph is a proposal, not a result: say so without competing with it. */
-.dsh-pipeline-previewNote {
-  margin: 0 0 10px;
-  padding: 6px 10px;
-  border-left: 2px solid var(--dsw-alias-border-l2);
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
+/* ---- code and disclosures -------------------------------------------------- */
 
-/* The review card's optional graph opener, beside the plan-mode entry. */
-.dsh-pipeline-reviewAction {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  padding: 3px 9px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .dsh-pipeline-reviewAction:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
-  }
-}
-
-.dsh-pipeline-reviewAction:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-primary);
-  outline-offset: 1px;
-}
-
-/* ------------------------------------------------------------ *
- * Catalog filtering and the archived state of a template card.  *
- * ------------------------------------------------------------ */
-
-.dsh-pipeline-toggle {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.dsh-pipeline-toggle input {
+.dsh-pipeline-pre {
+  max-height: 420px;
   margin: 0;
-  accent-color: var(--dsw-alias-label-primary);
+  overflow: auto;
+  padding: var(--space-sm);
+  border: var(--rule) solid var(--pl-rule-soft);
+  background: var(--pl-paper-2);
+  color: var(--pl-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-figure {
+  margin: 0;
+  border: var(--rule) solid var(--pl-rule-ink);
+}
+
+.dsh-pipeline-figureHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-sm);
+  padding: var(--space-2xs) var(--space-sm);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-figure .dsh-pipeline-pre {
+  border: 0;
+  max-height: 520px;
+}
+
+.dsh-pipeline-configRaw {
+  border: 0;
+}
+
+.dsh-pipeline-output {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-output > summary {
   cursor: pointer;
+  color: var(--pl-ink-2);
+  list-style: none;
+  padding-left: var(--space-sm);
+  position: relative;
+  overflow-wrap: anywhere;
 }
 
-/* Archived is a state, not an error: muted, but never the danger colour. */
-.dsh-pipeline-cardBadge--archived {
-  border-color: var(--dsw-alias-border-l3);
-  color: var(--dsw-alias-label-tertiary);
+.dsh-pipeline-output > summary::-webkit-details-marker {
+  display: none;
 }
 
-.dsh-pipeline-cardBadge--archived::before {
-  content: '⊘';
-  margin-right: 3px;
+.dsh-pipeline-output > summary::before {
+  content: "▸";
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--pl-faint);
+  font-size: var(--text-xs);
+  transition: transform var(--dur-micro) var(--ease-out);
 }
 
-/* The retry list reuses the layers list's shape but is its own list: the config
-   view's tests pick the cascade list by its class, and a reader should not have
-   to parse retries as if they were resolution layers. */
-.dsh-pipeline-retryList {
-  margin-bottom: 6px;
+.dsh-pipeline-output[open] > summary::before {
+  transform: rotate(90deg);
 }
 
-/* A check node judges instead of producing; the label sits below the subtitle. */
-.dsh-pipeline-dagCheck {
-  fill: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 9px;
-  font-weight: 600;
+.dsh-pipeline-output > summary:hover {
+  color: var(--pl-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
+
+.dsh-pipeline-output > pre {
+  margin: var(--space-2xs) 0 0;
+  padding: var(--space-xs);
+  border-left: var(--rule-bar) solid var(--pl-rule);
+  background: var(--pl-paper-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+
+/* ---- checks --------------------------------------------------------------- */
 
 .dsh-pipeline-checks {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--space-xs);
 }
 
 .dsh-pipeline-check {
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-left: var(--rule-bar) solid var(--pl-ok);
+  background: var(--pl-paper-2);
 }
 
-.dsh-pipeline-check[data-pass='false'] {
-  border-color: var(--dsw-alias-state-warn-primary);
+.dsh-pipeline-check[data-pass="false"] {
+  border-left-color: var(--pl-bad);
 }
 
 .dsh-pipeline-checkHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: var(--space-2xs) var(--space-sm);
 }
 
 .dsh-pipeline-checkReason {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--pl-ink);
+  font-size: var(--text-sm);
 }
 
 .dsh-pipeline-checkCauses {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding-left: var(--space-sm);
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-checkCauses li {
+  border-left: var(--rule) solid var(--pl-rule);
+  padding-left: var(--space-xs);
+}
+
+/* ---- config view ---------------------------------------------------------- */
+
+.dsh-pipeline-config {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.dsh-pipeline-configValue {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs);
+}
+
+.dsh-pipeline-configLayer {
+  color: var(--pl-faint);
+  font-size: var(--text-xs);
+  font-family: var(--font-body);
+}
+
+.dsh-pipeline-configValue[data-layer="task"] .dsh-pipeline-configLayer {
+  color: var(--pl-ink-2);
+}
+
+.dsh-pipeline-configLayers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-retryList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) 0;
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-layerList {
+  counter-reset: layer;
+}
+
+.dsh-pipeline-layerList li {
+  counter-increment: layer;
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0;
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-layerList li::before {
+  content: counter(layer, decimal-leading-zero);
+  color: var(--pl-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* ---- diff view ------------------------------------------------------------ */
+
+.dsh-pipeline-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.dsh-pipeline-diffPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--pl-muted);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-diffPicker select {
+  height: 26px;
+  padding: 0 var(--space-2xs);
+  border: var(--rule) solid var(--pl-rule);
+  border-radius: 0;
+  background: var(--pl-paper);
+  color: var(--pl-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-diffCounts {
+  color: var(--pl-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-diffBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.dsh-pipeline-diffList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.dsh-pipeline-diffItem {
+  padding: var(--space-xs) var(--space-sm);
+  border-left: var(--rule-bar) solid var(--pl-rule-ink);
+  background: var(--pl-paper-2);
+}
+
+.dsh-pipeline-diffItem[data-kind="added"] {
+  border-left-color: var(--pl-ok);
+}
+
+.dsh-pipeline-diffItem[data-kind="removed"] {
+  border-left-color: var(--pl-bad);
+}
+
+.dsh-pipeline-diffItemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.dsh-pipeline-diffItemHead::-webkit-details-marker {
+  display: none;
+}
+
+.dsh-pipeline-diffItemHead::before {
+  content: "▸";
+  color: var(--pl-faint);
+  font-size: var(--text-xs);
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+.dsh-pipeline-diffDisclosure[open] > .dsh-pipeline-diffItemHead::before {
+  transform: rotate(90deg);
+}
+
+.dsh-pipeline-diffCount {
+  color: var(--pl-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-diffDisclosure > .dsh-pipeline-diffFields {
+  margin-top: var(--space-xs);
+}
+
+.dsh-pipeline-diffBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-2xs);
+  border: var(--rule) solid currentColor;
+  color: var(--pl-warn);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.dsh-pipeline-diffItem[data-kind="added"] .dsh-pipeline-diffBadge {
+  color: var(--pl-ok);
+}
+
+.dsh-pipeline-diffItem[data-kind="removed"] .dsh-pipeline-diffBadge {
+  color: var(--pl-bad);
+}
+
+.dsh-pipeline-diffFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  margin-top: var(--space-2xs);
+}
+
+/* A changed instruction runs to paragraphs: the pair is read as a block, so the
+   before and the after get their own ruled rows instead of one endless line. */
+.dsh-pipeline-diffField {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2xs) var(--space-sm);
+  padding-top: var(--space-2xs);
+  border-top: var(--rule) solid var(--pl-rule-soft);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.dsh-pipeline-diffFieldName {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--pl-muted);
+  font-family: var(--font-body);
+}
+
+.dsh-pipeline-diffBefore {
+  grid-column: 2;
+  grid-row: 1;
+  max-height: 6lh;
+  overflow: auto;
+  color: var(--pl-bad);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-diffAfter {
+  grid-column: 2;
+  grid-row: 2;
+  max-height: 10lh;
+  overflow: auto;
+  color: var(--pl-ok);
+  overflow-wrap: anywhere;
+}
+
+/* ---- the Session panel ---------------------------------------------------- */
+
+.dsh-pipeline-root {
+  height: 100%;
+  padding: var(--space-xs);
+  overflow: auto;
+  background: var(--pl-paper);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.dsh-pipeline-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.dsh-pipeline-run {
+  border: var(--rule) solid var(--pl-rule);
+  background: var(--pl-paper);
+}
+
+.dsh-pipeline-runHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  width: 100%;
+  padding: var(--space-xs);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-runHeader:hover {
+  background: var(--pl-hover);
+}
+
+.dsh-pipeline-runHeader:active {
+  background: var(--pl-paper-2);
+}
+
+.dsh-pipeline-chevron {
+  color: var(--pl-faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.dsh-pipeline-runTitle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--pl-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-runMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  width: 100%;
+  padding-left: var(--space-md);
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-run > .dsh-pipeline-dag {
+  border: 0;
+  border-top: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-run > .dsh-pipeline-gate {
+  margin: var(--space-xs);
+}
+
+.dsh-pipeline-tasks {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--rule) solid var(--pl-rule-soft);
+}
+
+.dsh-pipeline-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border-bottom: var(--rule) solid var(--pl-rule-soft);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-task:last-child {
+  border-bottom: 0;
+}
+
+.dsh-pipeline-taskIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--pl-muted);
+}
+
+.dsh-pipeline-task[data-status="in_progress"] .dsh-pipeline-taskIcon {
+  color: var(--pl-accent);
+}
+
+.dsh-pipeline-task[data-status="done"] .dsh-pipeline-taskIcon {
+  color: var(--pl-ok);
+}
+
+.dsh-pipeline-task[data-status="failed"] .dsh-pipeline-taskIcon {
+  color: var(--pl-bad);
+}
+
+.dsh-pipeline-task[data-status="awaiting_human"] .dsh-pipeline-taskIcon {
+  color: var(--pl-hold);
+}
+
+.dsh-pipeline-taskTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-taskActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.dsh-pipeline-taskAside {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: var(--rule) solid var(--pl-rule);
+  background: none;
+  color: var(--pl-muted);
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-in-out), border-color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-taskAside:hover {
+  border-color: var(--pl-rule-ink);
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-task > .dsh-pipeline-error,
+.dsh-pipeline-task > .dsh-pipeline-output {
+  flex: 1 1 100%;
+  padding-left: var(--space-md);
+}
+
+/* ---- the preview pane ----------------------------------------------------- */
+
+.dsh-pipeline-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+}
+
+.dsh-pipeline-previewHead {
+  padding-bottom: var(--space-xs);
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
+}
+
+.dsh-pipeline-previewMeta {
+  color: var(--pl-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-previewTitle {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.dsh-pipeline-previewDescription {
+  margin-top: var(--space-2xs) !important;
+  color: var(--pl-ink-2);
+  font-size: var(--text-sm);
+}
+
+.dsh-pipeline-previewNote {
+  color: var(--pl-ink-2);
+  font-size: var(--text-xs);
+  padding-left: var(--space-xs);
+  border-left: var(--rule-bar) solid var(--pl-accent);
+}
+
+/* ---- the header entry ----------------------------------------------------- */
+
+.dsh-pipeline-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: 26px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule);
+  background: transparent;
+  color: var(--pl-ink-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-button:hover {
+  border-color: var(--pl-rule-ink);
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-button:active {
+  color: var(--pl-ink-2);
+}
+
+.dsh-pipeline-buttonGroup {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.dsh-pipeline-buttonMore {
+  border-left: 0;
+  padding: 0 var(--space-2xs);
+}
+
+.dsh-pipeline-reviewAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: 26px;
+  padding: 0 var(--space-xs);
+  border: var(--rule) solid var(--pl-rule);
+  background: transparent;
+  color: var(--pl-ink-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out);
+}
+
+.dsh-pipeline-reviewAction:hover {
+  border-color: var(--pl-rule-ink);
+  color: var(--pl-ink);
+}
+
+.dsh-pipeline-reviewAction:active {
+  color: var(--pl-ink-2);
+}
+
+/* ---- responsive ----------------------------------------------------------- */
+
+@media (max-width: 60rem) {
+  .dsh-pipeline-pageWrap {
+    padding: var(--space-md) var(--space-sm) var(--space-lg);
+  }
+
+  .dsh-pipeline-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dsh-pipeline-sheetRail .dsh-pipeline-facts {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .dsh-pipeline-sheetRail .dsh-pipeline-facts > div {
+    flex: 1 1 46%;
+    border-top: var(--rule) solid var(--pl-rule-soft);
+    border-left: 0;
+  }
+
+  .dsh-pipeline-dagBody {
+    flex-direction: column;
+  }
+
+  .dsh-pipeline-dagAside {
+    flex: 1 1 auto;
+    border-left: 0;
+    border-top: var(--rule) solid var(--pl-rule-soft);
+  }
+
+  .dsh-pipeline-cellText {
+    max-width: 32ch;
+  }
+
+  /* A phone keeps the column that names the row in view while the rest scrolls.
+     On the sheet index that column is the template, not the ordinal beside it. */
+  .dsh-pipeline-table th:first-child,
+  .dsh-pipeline-table td:first-child,
+  .dsh-pipeline-index th:nth-child(2),
+  .dsh-pipeline-index td:nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--pl-paper);
+  }
+
+  .dsh-pipeline-table tbody tr:hover td:first-child,
+  .dsh-pipeline-index tbody tr:hover td:nth-child(2) {
+    background: var(--pl-hover);
+  }
+
+  .dsh-pipeline-table tbody tr[data-selected="true"] td:first-child {
+    background: var(--pl-accent-soft);
+  }
+
+  /* The title block is a two-up grid, so the plan stays on the first screen. */
+  .dsh-pipeline-page > .dsh-pipeline-titleBlock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .dsh-pipeline-page > .dsh-pipeline-titleBlock > div {
+    flex: initial;
+    border-top: var(--rule) solid var(--pl-rule-soft);
+    border-left: 0;
+  }
+
+  .dsh-pipeline-page > .dsh-pipeline-titleBlock > div:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .dsh-pipeline-page > .dsh-pipeline-titleBlock > div:nth-child(even) {
+    border-left: var(--rule) solid var(--pl-rule-soft);
+  }
+
+  .dsh-pipeline-page > .dsh-pipeline-titleBlock > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 40rem) {
+  .dsh-pipeline-pageHead--page {
+    align-items: flex-start;
+  }
+
+  /* At phone width the ordinal costs the template column its room. */
+  .dsh-pipeline-index .dsh-pipeline-runId {
+  white-space: nowrap;
+}
+
+.dsh-pipeline-indexNo {
+    display: none;
+  }
+
+  /* The pinned column is a landmark, not the page: keep it narrow enough that the
+     columns beside it still read. */
+  .dsh-pipeline-table th,
+  .dsh-pipeline-table td {
+    padding-inline: var(--space-2xs);
+  }
+
+  .dsh-pipeline-table td .dsh-pipeline-ellipsis {
+    max-width: 16ch;
+  }
+
+  .dsh-pipeline-facts > div {
+    flex: 1 1 100%;
+    border-left: 0;
+    border-top: var(--rule) solid var(--pl-rule-soft);
+  }
+
+  .dsh-pipeline-facts > div:first-child {
+    border-top: 0;
+  }
+
+  .dsh-pipeline-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .dsh-pipeline-toolbarSpacer {
+    display: none;
+  }
+}
+
+/* ---- touch: a finger is not a cursor --------------------------------------- */
+
+/*
+ * The sheet's density is a desktop habit. On a coarse pointer every control grows
+ * into its own target (40px, inside the app range) with 48px of hit area behind
+ * it, and inputs reach 16px so a phone does not zoom the page on focus.
+ */
+@media (pointer: coarse) {
+  .dsh-pipeline-refresh,
+  .dsh-pipeline-chip,
+  .dsh-pipeline-versionChip,
+  .dsh-pipeline-button,
+  .dsh-pipeline-reviewAction {
+    height: 40px;
+    padding-inline: var(--space-sm);
+    font-size: var(--text-md);
+  }
+
+  .dsh-pipeline-iconButton,
+  .dsh-pipeline-taskAside {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dsh-pipeline-search,
+  .dsh-pipeline-diffPicker select {
+    height: 40px;
+  }
+
+  .dsh-pipeline-search input {
+    font-size: 16px;
+  }
+
+  .dsh-pipeline-diffPicker select {
+    font-size: var(--text-sm);
+  }
+
+  .dsh-pipeline-toggle {
+    min-height: 40px;
+  }
+
+  .dsh-pipeline-toggle input {
+    width: 18px;
+    height: 18px;
+  }
+
+  .dsh-pipeline-tab {
+    padding-block: var(--space-sm);
+  }
+
+  .dsh-pipeline-toolbar,
+  .dsh-pipeline-chips,
+  .dsh-pipeline-rowActions,
+  .dsh-pipeline-dagTools {
+    gap: var(--space-xs);
+  }
+
+  /* The control stays 40px; the target behind it is 48px. */
+  .dsh-pipeline-refresh,
+  .dsh-pipeline-chip,
+  .dsh-pipeline-versionChip,
+  .dsh-pipeline-iconButton,
+  .dsh-pipeline-taskAside,
+  .dsh-pipeline-button,
+  .dsh-pipeline-reviewAction {
+    position: relative;
+  }
+
+  .dsh-pipeline-refresh::after,
+  .dsh-pipeline-chip::after,
+  .dsh-pipeline-versionChip::after,
+  .dsh-pipeline-iconButton::after,
+  .dsh-pipeline-taskAside::after,
+  .dsh-pipeline-button::after,
+  .dsh-pipeline-reviewAction::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/*
+ * A phone gets the same rows, restacked: each cell carries its column's name, so
+ * no table has to be dragged sideways to be read.
+ */
+@media (max-width: 40rem) {
+  .dsh-pipeline-table:not(.dsh-pipeline-index) {
+    display: block;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) thead {
+    display: none;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) tbody {
+    display: block;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) tbody tr {
+    display: block;
+    padding: var(--space-xs) 0;
+    background: none;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) td {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-xs);
+    max-width: none;
+    padding: var(--space-3xs) 0;
+    border: 0;
+    position: static;
+    text-align: left;
+  }
+
+  /* Every child of the cell belongs under the label, never beside it. */
+  .dsh-pipeline-table:not(.dsh-pipeline-index) td > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  /* A phone has the room to wrap a task title instead of clipping it. */
+  .dsh-pipeline-table:not(.dsh-pipeline-index) .dsh-pipeline-link .dsh-pipeline-ellipsis {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) .dsh-pipeline-owner {
+    margin-left: 0;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1;
+    color: var(--pl-muted);
+    font-family: var(--font-body);
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+
+  .dsh-pipeline-table:not(.dsh-pipeline-index) td[colspan] {
+    grid-template-columns: 7.5em minmax(0, 1fr);
+  }
+
+  .dsh-pipeline-tableWrap {
+    overflow-x: visible;
+  }
+
+  .dsh-pipeline-colNum,
+  .dsh-pipeline-table th.dsh-pipeline-colNum {
+    text-align: left;
+  }
+
+  /* In a stacked row the meter is a value, not a rule across the page. */
+  .dsh-pipeline-table .dsh-pipeline-meter {
+    max-width: 7rem;
+  }
+
+  .dsh-pipeline-table .dsh-pipeline-progress {
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsh-pipeline-pageWrap *,
+  .dsh-pipeline-root * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

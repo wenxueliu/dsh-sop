@@ -94,16 +94,16 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
     : fill(t('preview.appendVersion'), { version: preview.target.version, current: preview.target.currentVersion ?? '-' })
 
   return (
-    <div className="dsh-pipeline-root">
+    <div className="dsh-pipeline-root dsh-pipeline-preview">
       <header className="dsh-pipeline-previewHead">
-        <h2 className="dsh-pipeline-previewTitle">{preview.draft.name}</h2>
         <p className="dsh-pipeline-previewMeta">{versionLine}</p>
+        <h2 className="dsh-pipeline-previewTitle">{preview.draft.name}</h2>
         {preview.draft.description === undefined
           ? null
           : <p className="dsh-pipeline-previewDescription">{preview.draft.description}</p>}
       </header>
       <p className="dsh-pipeline-previewNote">{t('preview.pending')}</p>
-      <DagGraph tasks={tasks} t={t} exportName={`${preview.draft.name}-preview`} />
+      <DagGraph tasks={tasks} t={t} exportName={`${preview.draft.name}-preview`} compact />
     </div>
   )
 }

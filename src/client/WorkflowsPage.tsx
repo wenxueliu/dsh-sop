@@ -4,6 +4,8 @@
  * Templates are versioned task graphs; instances are the runs started from them.
  * Both are read-only here — creating, starting, and aborting stay on the agent
  * tools — so the page is a browser over the Host catalog, not a control surface.
+ * The sheet head carries the page's name, its one line and the tab strip; each
+ * tab then draws its own sheet below it.
  * @module dsh-pipeline/client/WorkflowsPage
  */
 
@@ -40,32 +42,38 @@ export function WorkflowsPage({ t, openSession }: WorkflowsPageProps) {
 
   return (
     <div className="dsh-pipeline-pageWrap">
-      <nav className="dsh-pipeline-tabs" aria-label={t('workflows.title')}>
-        <button
-          type="button"
-          className="dsh-pipeline-tab"
-          aria-selected={tab === 'templates'}
-          role="tab"
-          onClick={() => {
-            setTab('templates')
-            setPinnedTemplate(undefined)
-          }}
-        >
-          {t('workflows.tabTemplates')}
-        </button>
-        <button
-          type="button"
-          className="dsh-pipeline-tab"
-          aria-selected={tab === 'runs'}
-          role="tab"
-          onClick={() => {
-            setTab('runs')
-            setPinnedRun(undefined)
-          }}
-        >
-          {t('workflows.tabRuns')}
-        </button>
-      </nav>
+      <header className="dsh-pipeline-pageHead dsh-pipeline-pageHead--page">
+        <div className="dsh-pipeline-pageHeadMain">
+          <h1 className="dsh-pipeline-pageTitle">{t('workflows.title')}</h1>
+          <p className="dsh-pipeline-pageSubtitle">{t('workflows.subtitle')}</p>
+        </div>
+        <nav className="dsh-pipeline-tabs" aria-label={t('workflows.title')} role="tablist">
+          <button
+            type="button"
+            className="dsh-pipeline-tab"
+            role="tab"
+            aria-selected={tab === 'templates'}
+            onClick={() => {
+              setTab('templates')
+              setPinnedTemplate(undefined)
+            }}
+          >
+            {t('workflows.tabTemplates')}
+          </button>
+          <button
+            type="button"
+            className="dsh-pipeline-tab"
+            role="tab"
+            aria-selected={tab === 'runs'}
+            onClick={() => {
+              setTab('runs')
+              setPinnedRun(undefined)
+            }}
+          >
+            {t('workflows.tabRuns')}
+          </button>
+        </nav>
+      </header>
       {tab === 'templates'
         ? (
           <TemplatesView
