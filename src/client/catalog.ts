@@ -1,10 +1,10 @@
 /**
- * Read-only HTTP client for the Host's pipeline catalog.
+ * Read-only HTTP client for the Host's SOP catalog.
  *
  * The page is a browser half with no Host services of its own, so everything it
  * shows arrives over two routes: the list endpoints (`/runs`, `/templates`) and
  * the detail endpoints (`/runs/{id}`, `/templates/{id}`).
- * @module dsh-pipeline/client/catalog
+ * @module dsh-sop/client/catalog
  */
 
 import type {
@@ -21,7 +21,7 @@ import {
 } from './wire.ts'
 
 /** Base path of every route this plugin owns. */
-const BASE = 'api/dsh-pipeline'
+const BASE = 'api/dsh-sop'
 
 /** A read failure the UI can show without a stack trace. */
 export class CatalogError extends Error {
@@ -41,7 +41,7 @@ export class CatalogError extends Error {
 
 /**
  * GET one catalog route relative to the application base.
- * @param path - path below `/api/dsh-pipeline`.
+ * @param path - path below `/api/dsh-sop`.
  * @param signal - abort signal for a superseded read.
  * @returns the parsed JSON body.
  * @throws {@link CatalogError} when the request fails or the body is not JSON.

@@ -10,7 +10,7 @@
  * ([ADR 0008](../../docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md)).
  *
  * Pure: the caller owns the catalog, the clock, and the limits.
- * @module dsh-pipeline/expand
+ * @module dsh-sop/expand
  */
 
 import type { ExpansionSnapshot } from './records.ts'
@@ -152,7 +152,7 @@ function expandScope(
 
   // First pass: create executable tasks for ordinary nodes and expand references.
   version.tasks.forEach((task, index) => {
-    if (task.subPipeline === undefined) {
+    if (task.subSop === undefined) {
       const id = qualified(task.id)
       const definition: TaskDefinition = { ...task, id, depends_on: [] }
       walk.tasks.push({ definition, instance: path, origin: { templateId: record.id, templateVersion: version.version, taskId: task.id } })
@@ -197,7 +197,7 @@ function expandScope(
       if (exits === undefined) continue
       for (const id of exits) appendUnique(targets, id)
     }
-    if (task.subPipeline === undefined) {
+    if (task.subSop === undefined) {
       const id = qualified(task.id)
       const expanded = walk.tasks.find(item => item.definition.id === id)
       if (expanded === undefined) return
@@ -230,7 +230,7 @@ function expandScope(
   // alone: the run's ancestry check refuses it as a mechanical failure rather
   // than silently routing work to a node that does not exist.
   version.tasks.forEach(task => {
-    if (task.checks === undefined || task.subPipeline !== undefined) return
+    if (task.checks === undefined || task.subSop !== undefined) return
     const id = qualified(task.id)
     const expanded = walk.tasks.find(item => item.definition.id === id)
     if (expanded === undefined) return
@@ -273,12 +273,12 @@ function expandReference(
   depth: number,
   qualified: (local: string) => string,
 ): Scope | undefined {
-  const reference = task.subPipeline
+  const reference = task.subSop
   if (reference === undefined) return undefined
-  const where = `tasks[${String(index)}].subPipeline`
+  const where = `tasks[${String(index)}].subSop`
   const target = walk.lookup(reference.templateId)
   if (target === undefined) {
-    walk.violations.push(`${where}.template_id: unknown pipeline template "${reference.templateId}"`)
+    walk.violations.push(`${where}.template_id: unknown sop template "${reference.templateId}"`)
     return undefined
   }
   if (target.archived === true) {
@@ -367,7 +367,7 @@ export function rehydrateExpansion(
     const record = lookup(task.origin.templateId)
     const version = record?.versions.find(item => item.version === task.origin.templateVersion)
     const origin = version?.tasks.find(item => item.id === task.origin.taskId)
-    if (origin === undefined || origin.subPipeline !== undefined) {
+    if (origin === undefined || origin.subSop !== undefined) {
       violations.push(`expansion: task "${task.id}" refers to "${task.origin.templateId}" v${String(task.origin.templateVersion)} task "${task.origin.taskId}", which is gone`)
       continue
     }

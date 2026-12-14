@@ -1,6 +1,6 @@
 /**
- * Sidebar glyph for the host-wide Pipelines page.
- * @module dsh-pipeline/client/WorkflowsIcon
+ * Sidebar glyph for the host-wide SOPs page.
+ * @module dsh-sop/client/SopsIcon
  */
 
 import type { ReactNode } from 'react'
@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
  * @param props - the slot supplies the requested icon size.
  * @returns the icon element.
  */
-export function WorkflowsIcon({ size = 18 }: { size?: number }): ReactNode {
+export function SopsIcon({ size = 18 }: { size?: number }): ReactNode {
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" fill="none" aria-hidden>
       {/* One root, two dependents: the shape of a fan-out graph. */}

@@ -1,6 +1,6 @@
 # A check node runs its checks in parallel and settles its own gate
 
-Retry answers "the attempt produced nothing". It cannot answer "the artifact is wrong", because this host does not observe meaning (ADR 0006). A person at a gate can answer it, but a person is not always there, and a pipeline where one model repeatedly misses the same node needs a standing judge rather than another attempt. So a template may declare a **check node**: a node with `checks` instead of `do` that judges other nodes and holds a back-edge when any of them says no.
+Retry answers "the attempt produced nothing". It cannot answer "the artifact is wrong", because this host does not observe meaning (ADR 0006). A person at a gate can answer it, but a person is not always there, and an SOP where one model repeatedly misses the same node needs a standing judge rather than another attempt. So a template may declare a **check node**: a node with `checks` instead of `do` that judges other nodes and holds a back-edge when any of them says no.
 
 **A check node is a group, and its checks run in parallel.** It declares one or more checks of two kinds:
 
@@ -48,7 +48,7 @@ A malformed verdict, a script that could not be run (spawn failure, timeout, san
 
 renders `input.upstream: { "design": "…" }` — byte-identical to the prompt before `check-design` existed. A task whose dependencies are only checks therefore receives no artifact; the preview warns rather than errors, because reading no artifact is legal. This is why adding or removing a check can never silently change what a downstream model reads. A check node that depends on another check is rejected: its dependency publishes no artifact, so there would be nothing to inspect.
 
-**Checks are optional and problem-driven.** Nothing requires a check on every node, and a pipeline pays for every check whether or not the stage ever fails. A check earns its cost where a model has repeatedly failed one node, or where a wrong artifact would be discovered only much later. The only structural rule is local to the check: every check's target must be an ancestor of that check. A node with no check is reached by a human gate or by failure, exactly as today.
+**Checks are optional and problem-driven.** Nothing requires a check on every node, and an SOP pays for every check whether or not the stage ever fails. A check earns its cost where a model has repeatedly failed one node, or where a wrong artifact would be discovered only much later. The only structural rule is local to the check: every check's target must be an ancestor of that check. A node with no check is reached by a human gate or by failure, exactly as today.
 
 **No model-independence rule.** A check may run on the same model as the node it judges; the fresh session and the absent context are the independence this design guarantees. Mixing models remains the author's choice, not a validation rule.
 

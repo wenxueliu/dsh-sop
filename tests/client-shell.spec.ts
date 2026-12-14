@@ -29,7 +29,7 @@ function blocks(selector: string): string {
 
 describe('the page owns its scroll', () => {
   it('fills the host frame instead of overflowing it', () => {
-    const page = blocks('.dsh-pipeline-pageWrap')
+    const page = blocks('.dsh-sop-pageWrap')
     expect(page).toMatch(/height:\s*100%/)
     expect(page).toMatch(/min-height:\s*0/)
     expect(page).toMatch(/overflow-y:\s*auto/)
@@ -41,13 +41,13 @@ describe('the page owns its scroll', () => {
 describe('a phone gets a restacked table', () => {
   it('hides the head and gives every cell its column name', () => {
     expect(sheet).toContain('@media (max-width: 40rem)')
-    expect(sheet).toMatch(/\.dsh-pipeline-table:not\(\.dsh-pipeline-index\) thead\s*\{\s*display:\s*none/)
+    expect(sheet).toMatch(/\.dsh-sop-table:not\(\.dsh-sop-index\) thead\s*\{\s*display:\s*none/)
     expect(sheet).toMatch(/content:\s*attr\(data-label\)/)
     expect(sheet).toMatch(/grid-column:\s*2/)
   })
 
   it('keeps the index a table, because it fits', () => {
-    expect(sheet).toMatch(/:not\(\.dsh-pipeline-index\)/)
+    expect(sheet).toMatch(/:not\(\.dsh-sop-index\)/)
   })
 })
 

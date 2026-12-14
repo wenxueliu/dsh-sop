@@ -25,7 +25,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { apply as storageJson } from '@deepseek-ai/dsh-storage-json'
 import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
-import { PipelineService } from '../src/index.ts'
+import { SopService } from '../src/index.ts'
 import type { RunView, TaskDefinition } from '../src/types.ts'
 
 /** An adapter that answers every call with a fixed line, and records the request. */
@@ -70,7 +70,7 @@ class FixtureWorkingDirectory extends Service {
 interface Mounted {
   ctx: Context
   root: Agent
-  service: PipelineService
+  service: SopService
   /** Every request the model was called with, in order. */
   calls: string[]
   dispose: () => Promise<void>
@@ -81,7 +81,7 @@ interface Mounted {
  * @returns the mounted services plus the recorded model requests.
  */
 async function mount(options: { questions?: boolean } = {}): Promise<Mounted> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-pipeline-gate-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-sop-gate-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -109,7 +109,7 @@ async function mount(options: { questions?: boolean } = {}): Promise<Mounted> {
       ask: () => new Promise(() => undefined),
     } as never)
   }
-  await ctx.plugin(PipelineService, {
+  await ctx.plugin(SopService, {
     defaultProvider: 'local',
     maxConcurrentTasks: 4,
     taskTimeoutMs: 30_000,
@@ -125,7 +125,7 @@ async function mount(options: { questions?: boolean } = {}): Promise<Mounted> {
   return {
     ctx,
     root,
-    service: ctx.pipelines,
+    service: ctx.sops,
     calls: adapter.calls,
     dispose: async () => { await ctx.fiber.dispose() },
   }
@@ -138,7 +138,7 @@ async function mount(options: { questions?: boolean } = {}): Promise<Mounted> {
  * @param runId - the run to follow.
  * @returns the waiting view.
  */
-async function waitForGate(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForGate(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if ((view.gates ?? []).length > 0) return view
@@ -155,7 +155,7 @@ async function waitForGate(service: PipelineService, agent: Agent, runId: string
  * @param runId - the run to follow.
  * @returns the final view.
  */
-async function waitForSettled(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForSettled(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if (view.status !== 'running' && view.status !== 'awaiting_human') return view
@@ -259,7 +259,7 @@ describe('a human gate', () => {
         runId: started.runId,
         target: 'implementation',
         feedback: 'no',
-      })).rejects.toMatchObject({ code: 'PIPELINE_GATE_TARGET_INVALID' })
+      })).rejects.toMatchObject({ code: 'SOP_GATE_TARGET_INVALID' })
       // The refusal left the gate exactly where it was.
       expect(service.getRun(root, started.runId).gates).toHaveLength(1)
     } finally {
@@ -274,9 +274,9 @@ describe('a human gate', () => {
       const started = await service.startRun(root, { templateId: template.id })
       await waitForGate(service, root, started.runId)
       await expect(service.reworkTask(root, { runId: started.runId, target: 'architecture', feedback: '   ' }))
-        .rejects.toMatchObject({ code: 'PIPELINE_GATE_TARGET_INVALID' })
+        .rejects.toMatchObject({ code: 'SOP_GATE_TARGET_INVALID' })
       await expect(service.reworkTask(root, { runId: started.runId, feedback: 'why' }))
-        .rejects.toMatchObject({ code: 'PIPELINE_GATE_TARGET_INVALID' })
+        .rejects.toMatchObject({ code: 'SOP_GATE_TARGET_INVALID' })
     } finally {
       await dispose()
     }
@@ -292,7 +292,7 @@ describe('a human gate', () => {
       const started = await service.startRun(root, { templateId: template.id })
       await waitForSettled(service, root, started.runId)
       await expect(service.approveGate(root, { runId: started.runId }))
-        .rejects.toMatchObject({ code: 'PIPELINE_GATE_NOT_OPEN' })
+        .rejects.toMatchObject({ code: 'SOP_GATE_NOT_OPEN' })
     } finally {
       await dispose()
     }
@@ -332,7 +332,7 @@ describe('a human gate', () => {
       const records = root.session.ownEvents()
         .flatMap(event => {
           const record = pluginRecordOf(event)
-          return record?.type === 'plugin:dsh-pipeline/gate' ? [record.data] : []
+          return record?.type === 'plugin:dsh-sop/gate' ? [record.data] : []
         })
       expect(records).toEqual(expect.arrayContaining([
         expect.objectContaining({ state: 'opened', taskId: 'implementation-design', round: 1 }),
@@ -427,7 +427,7 @@ describe('the owner a template declares', () => {
       const view = service.getRun(root, started.runId)
       expect(view.tasks.find(task => task.id === 'design')?.owner).toBe('张三 / 架构组')
       expect(view.tasks.find(task => task.id === 'build')?.owner).toBe('李四')
-      // The catalog is what the Pipelines page reads.
+      // The catalog is what the SOPs page reads.
       const indexed = service.getIndexedRun(started.runId)
       expect(indexed?.tasks.find(task => task.id === 'design')?.owner).toBe('张三 / 架构组')
       // The owner does not enter the child's prompt. It names who is accountable

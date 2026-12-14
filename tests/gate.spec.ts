@@ -345,7 +345,7 @@ describe('askGateDecision', () => {
   ])
 
   it('offers approval plus one send-back per upstream task', async () => {
-    const questions = seam([{ id: 'pipeline-gate-decision', selected: [GATE_APPROVE_LABEL] }])
+    const questions = seam([{ id: 'sop-gate-decision', selected: [GATE_APPROVE_LABEL] }])
     await askGateDecision(questions as never, { gate, titles, agent: {} })
     const [decision] = questions.asked[0]?.questions ?? []
     expect(decision?.options?.map(option => option.label)).toEqual([
@@ -358,18 +358,18 @@ describe('askGateDecision', () => {
   })
 
   it('names the accountable person on the card, and says so when nobody is', async () => {
-    const owned = seam([{ id: 'pipeline-gate-decision', selected: [GATE_APPROVE_LABEL] }])
+    const owned = seam([{ id: 'sop-gate-decision', selected: [GATE_APPROVE_LABEL] }])
     await askGateDecision(owned as never, { gate: { ...gate, owner: '张三 / 架构组' }, titles, agent: {} })
     expect(owned.asked[0]?.questions[0]?.detail).toContain('**Owner.** 张三 / 架构组')
 
     // Silence would read as "the card forgot", not as "the template declared none".
-    const unowned = seam([{ id: 'pipeline-gate-decision', selected: [GATE_APPROVE_LABEL] }])
+    const unowned = seam([{ id: 'sop-gate-decision', selected: [GATE_APPROVE_LABEL] }])
     await askGateDecision(unowned as never, { gate, titles, agent: {} })
     expect(unowned.asked[0]?.questions[0]?.detail).toContain('**Owner.** not declared')
   })
 
   it('words an escalation as rejected work, and accepts it with its own label', async () => {
-    const questions = seam([{ id: 'pipeline-gate-decision', selected: [GATE_ACCEPT_LABEL] }])
+    const questions = seam([{ id: 'sop-gate-decision', selected: [GATE_ACCEPT_LABEL] }])
     await expect(askGateDecision(questions as never, {
       gate: { ...gate, escalated: true, output: 'the checks rejected this' },
       titles,
@@ -382,20 +382,20 @@ describe('askGateDecision', () => {
   })
 
   it('reads the approve label as approval and nothing else', async () => {
-    const questions = seam([{ id: 'pipeline-gate-decision', selected: [GATE_APPROVE_LABEL] }])
+    const questions = seam([{ id: 'sop-gate-decision', selected: [GATE_APPROVE_LABEL] }])
     await expect(askGateDecision(questions as never, { gate, titles, agent: {} }))
       .resolves.toEqual({ action: 'approve' })
   })
 
   it('does not read a typed answer as approval', async () => {
-    const questions = seam([{ id: 'pipeline-gate-decision', selected: [], custom: 'Approve and continue' }])
+    const questions = seam([{ id: 'sop-gate-decision', selected: [], custom: 'Approve and continue' }])
     await expect(askGateDecision(questions as never, { gate, titles, agent: {} })).resolves.toBeUndefined()
   })
 
   it('returns a send-back with the target and the reason', async () => {
     const questions = seam([
-      { id: 'pipeline-gate-decision', selected: ['Send back to “Architect the service”'] },
-      { id: 'pipeline-gate-reason', selected: [], custom: 'the FD table is wrong' },
+      { id: 'sop-gate-decision', selected: ['Send back to “Architect the service”'] },
+      { id: 'sop-gate-reason', selected: [], custom: 'the FD table is wrong' },
     ])
     await expect(askGateDecision(questions as never, { gate, titles, agent: {} }))
       .resolves.toEqual({ action: 'return', target: 'architecture', feedback: 'the FD table is wrong' })
@@ -403,8 +403,8 @@ describe('askGateDecision', () => {
 
   it('refuses a send-back with no reason, rather than resetting work for nothing', async () => {
     const questions = seam([
-      { id: 'pipeline-gate-decision', selected: ['Send back to “Architect the service”'] },
-      { id: 'pipeline-gate-reason', selected: [], custom: '   ' },
+      { id: 'sop-gate-decision', selected: ['Send back to “Architect the service”'] },
+      { id: 'sop-gate-reason', selected: [], custom: '   ' },
     ])
     await expect(askGateDecision(questions as never, { gate, titles, agent: {} })).resolves.toBeUndefined()
   })

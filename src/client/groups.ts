@@ -3,8 +3,8 @@
  *
  * A run records which template versions were spliced in and each task's instance
  * path, so the frame is derived from the run rather than from the template graph.
- * The frame is a reading aid: the executed pipeline is one flat graph.
- * @module dsh-pipeline/client/groups
+ * The frame is a reading aid: the executed SOP is one flat graph.
+ * @module dsh-sop/client/groups
  */
 
 import type { DagGraphGroup } from './DagGraph.tsx'

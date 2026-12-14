@@ -11,7 +11,7 @@
  *
  * The parser below is copied from the shipped
  * `@deepseek-ai/dsh-client-ui-subagent` bundle (`parseSubagentChatAddress`).
- * @module dsh-pipeline/tests/address
+ * @module dsh-sop/tests/address
  */
 
 import { describe, expect, it } from 'vitest'

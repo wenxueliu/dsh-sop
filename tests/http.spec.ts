@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { API_PREFIX, handleCatalogRequest, PREVIEW_ROUTE, registerRoutes, RUNS_ROUTE, TEMPLATES_ROUTE } from '../src/http.ts'
-import type { PipelineService } from '../src/index.ts'
+import type { SopService } from '../src/index.ts'
 import type { RunIndexRecord } from '../src/run-index.ts'
 import type { TemplateView } from '../src/types.ts'
 
@@ -43,7 +43,7 @@ const run: RunIndexRecord = {
  * Build a service double and register the route against a recording Web carrier.
  * @returns the recorded routes and the service double.
  */
-function harness(overrides: Partial<PipelineService> = {}) {
+function harness(overrides: Partial<SopService> = {}) {
   const routes: PrefixRoute[] = []
   const service = {
     listIndexedRuns: (limit: number) => (limit >= 1 ? [run] : []),
@@ -59,7 +59,7 @@ function harness(overrides: Partial<PipelineService> = {}) {
     }),
     getStagedPreview: (sessionId: string) => (sessionId === 'session-1' ? staged : undefined),
     ...overrides,
-  } as unknown as PipelineService
+  } as unknown as SopService
   const ctx = {
     inject: (names: string[], apply: (scope: unknown) => void) => {
       if (!names.includes('webServer')) return
@@ -199,7 +199,7 @@ describe('run detail carries the container', () => {
 
 describe('template catalog filters', () => {
   /** A service double that records the filter the route passed down. */
-  function filtered(): { service: PipelineService; seen: unknown[] } {
+  function filtered(): { service: SopService; seen: unknown[] } {
     const seen: unknown[] = []
     const { service } = harness({
       listTemplates: ((filter: unknown) => { seen.push(filter); return [template] }) as never,

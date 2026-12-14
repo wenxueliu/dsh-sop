@@ -12,10 +12,10 @@
  * Failing to *ask* is never permission to proceed: a profile without the
  * user-questions service, a caller that is not a live root Agent, or a
  * dismissed panel all refuse the create.
- * @module dsh-pipeline/confirm
+ * @module dsh-sop/confirm
  */
 
-import { PipelineError } from './errors.ts'
+import { SopError } from './errors.ts'
 
 /** Option label that commits a create. */
 export const APPROVE_LABEL = 'Create'
@@ -38,8 +38,8 @@ export type ReviewAction = 'create' | 'archive'
 
 /** One question id per action, so an answer can never be matched to the wrong review. */
 const REVIEW_ID: Readonly<Record<ReviewAction, string>> = {
-  create: 'pipeline-template-review',
-  archive: 'pipeline-template-archive',
+  create: 'sop-template-review',
+  archive: 'sop-template-archive',
 }
 
 /** One question option, as the seam receives it. */
@@ -92,7 +92,7 @@ export interface ReviewOutcome {
 export interface ReviewRequest {
   /** The draft's rendered summary, as the plan-review markdown body. */
   markdown: string
-  /** Pipeline name, for the question text. */
+  /** SOP name, for the question text. */
   name: string
   /** What the draft becomes, for the question text: "version 2 of …" or "a new template". */
   target: string
@@ -117,7 +117,7 @@ interface ActionCopy {
 
 const COPY: Readonly<Record<ReviewAction, ActionCopy>> = {
   create: {
-    header: 'Pipeline review',
+    header: 'Sop review',
     verb: 'Create',
     approve: APPROVE_LABEL,
     refuse: REVISE_LABEL,
@@ -125,7 +125,7 @@ const COPY: Readonly<Record<ReviewAction, ActionCopy>> = {
     refuseDetail: 'Nothing is written; the draft goes back for changes.',
   },
   archive: {
-    header: 'Archive pipeline',
+    header: 'Archive sop',
     verb: 'Archive',
     approve: ARCHIVE_LABEL,
     refuse: CANCEL_LABEL,
@@ -140,7 +140,7 @@ const COPY: Readonly<Record<ReviewAction, ActionCopy>> = {
  * @param action - which review this is; it selects the wording and the id.
  * @param request - the draft's summary and the agent it belongs to.
  * @returns the outcome; `approved` is true only for an unambiguous approval.
- * @throws {@link PipelineError} `PIPELINE_CONFIRMATION_UNAVAILABLE` when no
+ * @throws {@link SopError} `SOP_CONFIRMATION_UNAVAILABLE` when no
  *   channel can ask, or the caller is not a live root Agent.
  */
 export async function reviewDraft(
@@ -150,10 +150,10 @@ export async function reviewDraft(
 ): Promise<ReviewOutcome> {
   const copy = COPY[action]
   if (questions === undefined) {
-    throw new PipelineError(
-      `${copy.verb.toLowerCase()}ing a pipeline template needs the user's approval, but this profile has no user-questions channel to ask through. `
+    throw new SopError(
+      `${copy.verb.toLowerCase()}ing a sop template needs the user's approval, but this profile has no user-questions channel to ask through. `
       + 'Ask the user to confirm in the conversation first.',
-      'PIPELINE_CONFIRMATION_UNAVAILABLE',
+      'SOP_CONFIRMATION_UNAVAILABLE',
     )
   }
   const id = REVIEW_ID[action]
@@ -177,18 +177,18 @@ export async function reviewDraft(
       ...request.signal === undefined ? {} : { signal: request.signal },
     })
   } catch (cause: unknown) {
-    throw new PipelineError(
+    throw new SopError(
       `the template change could not be shown for approval: ${messageOf(cause)}. `
       + 'Nothing was changed. Fix the cause, or ask the user in the conversation and retry.',
-      'PIPELINE_CONFIRMATION_UNAVAILABLE',
+      'SOP_CONFIRMATION_UNAVAILABLE',
       { cause },
     )
   }
   const item = answer.answers.find(entry => entry.id === id)
   if (item === undefined) {
-    throw new PipelineError(
+    throw new SopError(
       'the template review returned no answer; nothing was changed.',
-      'PIPELINE_CONFIRMATION_UNAVAILABLE',
+      'SOP_CONFIRMATION_UNAVAILABLE',
     )
   }
   // Approval is one exact label and nothing else: a typed reply, a multi-select,
@@ -204,11 +204,11 @@ export async function reviewDraft(
  * @param feedback - free-form text the user typed instead of picking an option.
  * @returns the error to throw.
  */
-export function declinedError(feedback: string | undefined): PipelineError {
+export function declinedError(feedback: string | undefined): SopError {
   const reason = feedback === undefined || feedback === ''
     ? 'The user chose to keep editing; nothing was written. Revise the draft with what they asked for, preview it again, and create it once it is approved.'
     : `The user chose to keep editing and sent this feedback: ${feedback}\nNothing was written. Revise the draft accordingly, preview it again, and create it once it is approved.`
-  return new PipelineError(reason, 'PIPELINE_CONFIRMATION_DECLINED')
+  return new SopError(reason, 'SOP_CONFIRMATION_DECLINED')
 }
 
 /**

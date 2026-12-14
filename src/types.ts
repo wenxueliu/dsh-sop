@@ -1,9 +1,9 @@
 /**
- * Pipeline vocabulary: template definitions, run and task status, and the views the tools return.
+ * SOP vocabulary: template definitions, run and task status, and the views the tools return.
  * Ids stay plain strings; they cross a tool-JSON boundary where branding buys no validation.
  * Optional properties admit `undefined` explicitly so zod-derived records and the tool boundary
  * agree under `exactOptionalPropertyTypes`.
- * @module dsh-pipeline/types
+ * @module dsh-sop/types
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -26,7 +26,7 @@ export type RetryPolicyView = {
  * A reference carries no execution settings. The tasks it contributes keep their
  * own instructions, retry policies, gates, and owners from the referenced version.
  */
-export type SubPipelineRef = {
+export type SubSopRef = {
   /** The template whose graph is spliced in. */
   templateId: string
   /**
@@ -90,7 +90,7 @@ export type TaskDefinition = {
   /** Unique within the template version; a reference's id also names its instance. */
   id: string
   /**
-   * The work the child agent must perform. Exactly one of `do` and `subPipeline`
+   * The work the child agent must perform. Exactly one of `do` and `subSop`
    * is declared; a reference task has no instruction of its own.
    */
   do?: string | undefined
@@ -99,7 +99,7 @@ export type TaskDefinition = {
    * run start. Expansion replaces it with the referenced tasks; the run itself is
    * one flat graph and never contains this node.
    */
-  subPipeline?: SubPipelineRef | undefined
+  subSop?: SubSopRef | undefined
   /** Task ids that must reach `done` before this task starts. */
   depends_on?: string[] | undefined
   /** Subagent provider override; the template default, run override, or plugin default fills the gap. */
@@ -129,7 +129,7 @@ export type TaskDefinition = {
   human?: boolean | undefined
   /**
    * Verifiers this node runs in parallel instead of executing a `do`. Exactly one
-   * of `do`, `subPipeline`, and `checks` is declared. All checks passing releases
+   * of `do`, `subSop`, and `checks` is declared. All checks passing releases
    * the dependents; a failure sends the named target and its downstream back into
    * a new round. The verdicts are never published into a dependent's context.
    */
@@ -148,7 +148,7 @@ export type TaskDefinition = {
   upstreamNames?: Record<string, string> | undefined
   /**
    * Dependencies whose outputs form this task's `input.entry`: the actual data a
-   * sub-pipeline instance received. Set by expansion on the tasks that start an
+   * sub-SOP instance received. Set by expansion on the tasks that start an
    * instance; absent everywhere else.
    */
   entryFrom?: string[] | undefined
@@ -310,7 +310,7 @@ export type RunView = {
   instances?: RunInstanceView[] | undefined
 }
 
-/** Input for {@link PipelineService.createTemplate}. With `templateId`, the call appends a version. */
+/** Input for {@link SopService.createTemplate}. With `templateId`, the call appends a version. */
 export type CreateTemplateInput = {
   templateId?: string | undefined
   name: string
@@ -320,7 +320,7 @@ export type CreateTemplateInput = {
   defaults?: TaskDefaultsView | undefined
 }
 
-/** Input for {@link PipelineService.startRun}. */
+/** Input for {@link SopService.startRun}. */
 export type StartRunRequest = {
   templateId: string
   /** Defaults to the template's current version. */
@@ -330,7 +330,7 @@ export type StartRunRequest = {
   agent?: string | undefined
 }
 
-/** Input for {@link PipelineService.resumeRun}. */
+/** Input for {@link SopService.resumeRun}. */
 export type ResumeRunRequest = {
   /** The terminal run to continue. */
   runId: string
@@ -352,6 +352,6 @@ export type GateDecisionRequest = {
   taskId?: string | undefined
   /** Where the work goes back to: the gated task itself or one of its ancestors. */
   target?: string | undefined
-  /** Why the work is being sent back; required by {@link PipelineService.reworkTask}. */
+  /** Why the work is being sent back; required by {@link SopService.reworkTask}. */
   feedback?: string | undefined
 }

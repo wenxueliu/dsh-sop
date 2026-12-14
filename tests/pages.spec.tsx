@@ -12,7 +12,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ReactElement } from 'react'
 import { en } from '../src/client/locales.ts'
-import type { PipelineKey } from '../src/client/locales.ts'
+import type { SopKey } from '../src/client/locales.ts'
 import type { IndexedRunView, TemplateSummaryView } from '../src/client/wire.ts'
 import type { SessionListLike, SessionTarget, WorkspaceSnapshotLike } from '../src/client/contract.ts'
 
@@ -20,7 +20,7 @@ import type { SessionListLike, SessionTarget, WorkspaceSnapshotLike } from '../s
 // test; without the flag every `act` warns.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const t = (key: PipelineKey) => en[key]
+const t = (key: SopKey) => en[key]
 
 // The primitives package cannot load under Node: it imports its own CSS modules
 // and peer packages. These views use it for icons only.
@@ -52,7 +52,7 @@ vi.mock('../src/client/catalog.ts', () => ({
 
 const { TemplatesView } = await import('../src/client/TemplatesView.tsx')
 const { RunsView } = await import('../src/client/RunsView.tsx')
-const { WorkflowsPage } = await import('../src/client/WorkflowsPage.tsx')
+const { SopsPage } = await import('../src/client/SopsPage.tsx')
 const { configDocument } = await import('../src/client/ConfigView.tsx')
 
 const templates: TemplateSummaryView[] = [{
@@ -151,13 +151,13 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('WorkflowsPage', () => {
+describe('SopsPage', () => {
   it('opens on the template tab with all three tabs offered', async () => {
     catalog.fetchTemplates.mockResolvedValue(templates)
-    const container = await mount(<WorkflowsPage t={t} openSession={() => undefined} />)
-    const tabs = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const container = await mount(<SopsPage t={t} openSession={() => undefined} />)
+    const tabs = [...container.querySelectorAll('.dsh-sop-tab')]
     expect(tabs.map(tab => tab.textContent)).toEqual([
-      en['workflows.tabTemplates'], en['workflows.tabRuns'], en['workflows.tabSessions'],
+      en['sops.tabTemplates'], en['sops.tabRuns'], en['sops.tabSessions'],
     ])
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
   })
@@ -167,14 +167,14 @@ describe('WorkflowsPage', () => {
     catalog.fetchRuns.mockResolvedValue([sessionRun])
     const opened: SessionTarget[] = []
     const container = await mount(
-      <WorkflowsPage
+      <SopsPage
         t={t}
         openSession={sessionId => { opened.push(sessionId) }}
         sessionList={sessionListSource}
         workspaceList={workspaceListSource}
       />,
     )
-    const sessionsTab = [...container.querySelectorAll('.dsh-pipeline-tab')][2] as HTMLElement
+    const sessionsTab = [...container.querySelectorAll('.dsh-sop-tab')][2] as HTMLElement
     await act(async () => { sessionsTab.click(); await Promise.resolve() })
     expect(container.textContent).toContain(sessionRun.containerSessionId)
     expect(container.textContent).toContain('Alpha Workspace')
@@ -190,8 +190,8 @@ describe('WorkflowsPage', () => {
   it('switches to the instance tab on click', async () => {
     catalog.fetchTemplates.mockResolvedValue(templates)
     catalog.fetchRuns.mockResolvedValue([run])
-    const container = await mount(<WorkflowsPage t={t} openSession={() => undefined} />)
-    const runsTab = [...container.querySelectorAll('.dsh-pipeline-tab')][1] as HTMLElement
+    const container = await mount(<SopsPage t={t} openSession={() => undefined} />)
+    const runsTab = [...container.querySelectorAll('.dsh-sop-tab')][1] as HTMLElement
     await act(async () => { runsTab.click(); await Promise.resolve() })
     expect(container.textContent).toContain('run-1')
     expect(container.textContent).toContain(en['runs.colTemplate'])
@@ -246,7 +246,7 @@ describe('TemplatesView', () => {
     const container = await mount(
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
-    const toggle = container.querySelector('.dsh-pipeline-toggle input') as HTMLInputElement
+    const toggle = container.querySelector('.dsh-sop-toggle input') as HTMLInputElement
     await act(async () => {
       toggle.click()
       await Promise.resolve()
@@ -268,20 +268,20 @@ describe('TemplatesView', () => {
     const container = await mount(
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
-    const card = container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement
+    const card = container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement
     await act(async () => { card.click(); await Promise.resolve() })
     const text = container.textContent ?? ''
     expect(text).toContain(en['templates.graphTitle'])
     // Three nodes of v2, with their authored edges.
-    expect(container.querySelectorAll('.dsh-pipeline-dagNode')).toHaveLength(3)
-    expect(container.querySelectorAll('.dsh-pipeline-dagEdge')).toHaveLength(2)
+    expect(container.querySelectorAll('.dsh-sop-dagNode')).toHaveLength(3)
+    expect(container.querySelectorAll('.dsh-sop-dagEdge')).toHaveLength(2)
     expect(text).toContain(en['templates.runsTitle'])
     expect(text).toContain('run-1')
     // The version picker can show the older, single-task version.
-    const chips = [...container.querySelectorAll('.dsh-pipeline-versionChip')] as HTMLElement[]
+    const chips = [...container.querySelectorAll('.dsh-sop-versionChip')] as HTMLElement[]
     expect(chips).toHaveLength(2)
     await act(async () => { chips[0]?.click(); await Promise.resolve() })
-    expect(container.querySelectorAll('.dsh-pipeline-dagNode')).toHaveLength(1)
+    expect(container.querySelectorAll('.dsh-sop-dagNode')).toHaveLength(1)
   })
 
   it('shows the empty state on an empty host', async () => {
@@ -298,9 +298,9 @@ describe('TemplatesView', () => {
     const container = await mount(
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
-    expect(container.textContent).toContain(en['workflows.failed'])
+    expect(container.textContent).toContain(en['sops.failed'])
     expect(container.textContent).toContain('boom')
-    expect(container.textContent).toContain(en['workflows.retry'])
+    expect(container.textContent).toContain(en['sops.retry'])
   })
 })
 
@@ -316,8 +316,8 @@ describe('RunsView', () => {
     expect(text).toContain(en['run.status.running'])
     expect(text).toContain('1/3')
     // all, running, awaiting a person, succeeded, failed, aborted
-    expect(container.querySelectorAll('.dsh-pipeline-chip')).toHaveLength(6)
-    expect(container.querySelector('.dsh-pipeline-meter > span')).not.toBeNull()
+    expect(container.querySelectorAll('.dsh-sop-chip')).toHaveLength(6)
+    expect(container.querySelector('.dsh-sop-meter > span')).not.toBeNull()
   })
 
   it('shows a run parked at a gate as waiting for a person, not as running', async () => {
@@ -338,7 +338,7 @@ describe('RunsView', () => {
     const text = container.textContent ?? ''
     // The chip row always names every filter, so the assertion is on the row's
     // own status cell rather than on the page text.
-    const statusCell = container.querySelector('tbody tr .dsh-pipeline-status')
+    const statusCell = container.querySelector('tbody tr .dsh-sop-status')
     expect(statusCell?.textContent).toContain(en['run.status.awaiting_human'])
     expect(text).not.toContain('◐')
     // A gated task's work is done; only its release is not.
@@ -357,7 +357,7 @@ describe('RunsView', () => {
     const container = await mount(
       <RunsView t={t} locale="en" openSession={() => undefined} openTemplate={() => undefined} />,
     )
-    const chip = [...container.querySelectorAll('.dsh-pipeline-chip')]
+    const chip = [...container.querySelectorAll('.dsh-sop-chip')]
       .find(item => item.textContent === en['run.status.awaiting_human']) as HTMLElement
     expect(chip).toBeDefined()
     await act(async () => { chip.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
@@ -371,10 +371,10 @@ describe('RunsView', () => {
     const container = await mount(
       <RunsView t={t} locale="en" openSession={() => undefined} openTemplate={() => undefined} />,
     )
-    const succeeded = [...container.querySelectorAll('.dsh-pipeline-chip')]
+    const succeeded = [...container.querySelectorAll('.dsh-sop-chip')]
       .find(chip => chip.textContent === en['run.status.succeeded']) as HTMLElement
     await act(async () => { succeeded.click(); await Promise.resolve() })
-    expect(container.querySelectorAll('.dsh-pipeline-table tbody tr')).toHaveLength(0)
+    expect(container.querySelectorAll('.dsh-sop-table tbody tr')).toHaveLength(0)
   })
 
   it('opens a run detail with its DAG, task table, and parameters', async () => {
@@ -389,15 +389,15 @@ describe('RunsView', () => {
     await act(async () => { await Promise.resolve() })
     const text = container.textContent ?? ''
     expect(text).toContain(en['runs.graphTitle'])
-    expect(container.querySelectorAll('.dsh-pipeline-dagNode')).toHaveLength(3)
-    expect(container.querySelectorAll('.dsh-pipeline-dagEdge')).toHaveLength(2)
+    expect(container.querySelectorAll('.dsh-sop-dagNode')).toHaveLength(3)
+    expect(container.querySelectorAll('.dsh-sop-dagEdge')).toHaveLength(2)
     expect(text).toContain(en['runs.params'])
     expect(text).toContain('"topic": "cooling"')
     expect(text).toContain('notes')
 
     // Every cell carries the column it belongs to, so a phone can restack the row
     // rather than ask the reader to drag the table sideways.
-    const cells = [...container.querySelectorAll('.dsh-pipeline-table tbody td')]
+    const cells = [...container.querySelectorAll('.dsh-sop-table tbody td')]
     expect(cells.length).toBeGreaterThan(0)
     expect(cells.every(cell => (cell.getAttribute('data-label') ?? '') !== '')).toBe(true)
   })
@@ -435,7 +435,7 @@ describe('localized copy', () => {
     expect(templatesPage.textContent).not.toMatch(/\{\w+\}/u)
 
     await act(async () => {
-      (templatesPage.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (templatesPage.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
     expect(templatesPage.textContent).not.toMatch(/\{\w+\}/u)
@@ -482,10 +482,10 @@ describe('template configuration view', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const configTab = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const configTab = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(tab => tab.textContent === en['config.tab']) as HTMLButtonElement
     await act(async () => { configTab.click(); await Promise.resolve() })
     return container
@@ -493,8 +493,8 @@ describe('template configuration view', () => {
 
   it('shows the authored JSON as a copyable document', async () => {
     const container = await openConfig(configured)
-    const raw = container.querySelector('.dsh-pipeline-configRaw')?.textContent ?? ''
-    // It is the shape pipeline_template accepts, so it round-trips as a version.
+    const raw = container.querySelector('.dsh-sop-configRaw')?.textContent ?? ''
+    // It is the shape sop_template accepts, so it round-trips as a version.
     const parsed = JSON.parse(raw) as Record<string, unknown>
     expect(parsed.template_id).toBe('tpl-cfg')
     expect(parsed.defaults).toEqual({ provider: 'acp', model: 'shared-model' })
@@ -505,7 +505,7 @@ describe('template configuration view', () => {
 
   it('resolves each node against defaults and names the layer', async () => {
     const container = await openConfig(configured)
-    const rows = [...container.querySelectorAll('.dsh-pipeline-config table tbody tr')]
+    const rows = [...container.querySelectorAll('.dsh-sop-config table tbody tr')]
     expect(rows).toHaveLength(2)
     const cells = (row: Element) => [...row.querySelectorAll('td')].map(td => ({
       text: td.textContent?.replace(/\s+/g, ' ').trim(),
@@ -530,7 +530,7 @@ describe('template configuration view', () => {
 
   it('shows the plugin default as the bottom layer', async () => {
     const container = await openConfig(configured, 'codex')
-    const layers = [...container.querySelectorAll('.dsh-pipeline-layerList li')]
+    const layers = [...container.querySelectorAll('.dsh-sop-layerList li')]
       .map(li => li.textContent ?? '')
     expect(layers[0]).toContain('codex')
     expect(layers).toHaveLength(4)
@@ -544,9 +544,9 @@ describe('template configuration view', () => {
       versions: [{ version: 1, tasks: [{ id: 'solo', do: 'Do it', dependsOn: [] }] }],
     }
     const container = await openConfig(legacy)
-    const raw = JSON.parse(container.querySelector('.dsh-pipeline-configRaw')?.textContent ?? '{}') as Record<string, unknown>
+    const raw = JSON.parse(container.querySelector('.dsh-sop-configRaw')?.textContent ?? '{}') as Record<string, unknown>
     expect(raw.defaults).toBeUndefined()
-    const row = container.querySelector('.dsh-pipeline-config table tbody tr') as Element
+    const row = container.querySelector('.dsh-sop-config table tbody tr') as Element
     // Only the plugin default resolves; everything else stays unset.
     expect(row.textContent).toContain('spawn')
     expect(row.textContent).toContain('∅')
@@ -554,12 +554,12 @@ describe('template configuration view', () => {
 
   it('keeps the graph one click away', async () => {
     const container = await openConfig(configured)
-    expect(container.querySelector('.dsh-pipeline-dagSvg')).toBeNull()
-    const graphTab = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    expect(container.querySelector('.dsh-sop-dagSvg')).toBeNull()
+    const graphTab = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(tab => tab.textContent === en['templates.graphTitle']) as HTMLButtonElement
     await act(async () => { graphTab.click(); await Promise.resolve() })
-    expect(container.querySelector('.dsh-pipeline-dagSvg')).not.toBeNull()
-    expect(container.querySelectorAll('.dsh-pipeline-dagNode')).toHaveLength(2)
+    expect(container.querySelector('.dsh-sop-dagSvg')).not.toBeNull()
+    expect(container.querySelectorAll('.dsh-sop-dagNode')).toHaveLength(2)
   })
 
   it('renders no unfilled placeholder in the config view', async () => {
@@ -593,7 +593,7 @@ describe('run detail runtime configuration', () => {
 
   it('shows the model, preset, and knobs each task actually ran with', async () => {
     const container = await openDetail(routed)
-    const rows = [...container.querySelectorAll('.dsh-pipeline-table tbody tr')]
+    const rows = [...container.querySelectorAll('.dsh-sop-table tbody tr')]
     const draft = rows.find(row => row.textContent?.includes('draft')) as Element
     const text = draft.textContent ?? ''
     expect(text).toContain('spawn')
@@ -620,13 +620,13 @@ describe('run detail runtime configuration', () => {
       tasks: [{ id: 'solo', status: 'pending', title: 'Solo', dependsOn: [] }],
     }
     const container = await openDetail(bare)
-    const row = container.querySelector('.dsh-pipeline-table tbody tr') as Element
+    const row = container.querySelector('.dsh-sop-table tbody tr') as Element
     expect(row.textContent).toContain('∅')
   })
 
   it('adds the runtime column header', async () => {
     const container = await openDetail(routed)
-    const headers = [...container.querySelectorAll('.dsh-pipeline-table thead th')].map(th => th.textContent)
+    const headers = [...container.querySelectorAll('.dsh-sop-table thead th')].map(th => th.textContent)
     expect(headers).toContain(en['runs.colRuntime'])
   })
 })
@@ -660,10 +660,10 @@ describe('version diff', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const tab = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const tab = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(item => item.textContent === en['diff.tab']) as HTMLButtonElement
     await act(async () => { tab.click(); await Promise.resolve() })
     return container
@@ -675,16 +675,16 @@ describe('version diff', () => {
     expect(text).toContain(en['diff.addedTitle'])
     expect(text).toContain(en['diff.removedTitle'])
     expect(text).toContain(en['diff.changedTitle'])
-    const kinds = [...container.querySelectorAll('.dsh-pipeline-diffBadge')].map(badge => badge.getAttribute('data-kind'))
+    const kinds = [...container.querySelectorAll('.dsh-sop-diffBadge')].map(badge => badge.getAttribute('data-kind'))
     expect(kinds).toEqual(expect.arrayContaining(['added', 'removed', 'changed']))
   })
 
   it('shows before and after for a changed field', async () => {
     const container = await openDiff(twoVersions)
-    const fields = [...container.querySelectorAll('.dsh-pipeline-diffField')].map(field => ({
-      name: field.querySelector('.dsh-pipeline-diffFieldName')?.textContent,
-      before: field.querySelector('.dsh-pipeline-diffBefore')?.textContent,
-      after: field.querySelector('.dsh-pipeline-diffAfter')?.textContent,
+    const fields = [...container.querySelectorAll('.dsh-sop-diffField')].map(field => ({
+      name: field.querySelector('.dsh-sop-diffFieldName')?.textContent,
+      before: field.querySelector('.dsh-sop-diffBefore')?.textContent,
+      after: field.querySelector('.dsh-sop-diffAfter')?.textContent,
     }))
     const instruction = fields.find(field => field.before === 'Old work')
     expect(instruction?.after).toBe('New work')
@@ -718,7 +718,7 @@ describe('template links from runs', () => {
     const container = await mount(
       <RunsView t={t} locale="en" openSession={() => undefined} openTemplate={openTemplate} />,
     )
-    const link = container.querySelector('.dsh-pipeline-linkInline') as HTMLButtonElement
+    const link = container.querySelector('.dsh-sop-linkInline') as HTMLButtonElement
     await act(async () => { link.click(); await Promise.resolve() })
     expect(openTemplate).toHaveBeenCalledWith('tpl-1')
   })
@@ -770,7 +770,7 @@ describe('task detail', () => {
     )
     await act(async () => { await Promise.resolve() })
     await act(async () => { await Promise.resolve() })
-    const node = container.querySelector('.dsh-pipeline-dagNode') as SVGGElement
+    const node = container.querySelector('.dsh-sop-dagNode') as SVGGElement
     await act(async () => {
       node.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
@@ -781,13 +781,13 @@ describe('task detail', () => {
 
   it('replaces the graph with the selected task’s detail', async () => {
     const container = await openTask(detailed)
-    expect(container.querySelector('.dsh-pipeline-taskDetail')).not.toBeNull()
-    expect(container.querySelector('.dsh-pipeline-dagSvg')).toBeNull()
+    expect(container.querySelector('.dsh-sop-taskDetail')).not.toBeNull()
+    expect(container.querySelector('.dsh-sop-dagSvg')).toBeNull()
   })
 
   it('shows the runtime the run recorded, including the knobs', async () => {
     const container = await openTask(detailed)
-    const detail = container.querySelector('.dsh-pipeline-taskDetail') as Element
+    const detail = container.querySelector('.dsh-sop-taskDetail') as Element
     const text = detail.textContent ?? ''
     expect(text).toContain(en['task.runtime'])
     expect(text).toContain('m1')
@@ -805,14 +805,14 @@ describe('task detail', () => {
 
   it('links the child session, and says so when none was recorded', async () => {
     const container = await openTask(detailed)
-    const link = [...container.querySelectorAll('.dsh-pipeline-linkInline')]
+    const link = [...container.querySelectorAll('.dsh-sop-linkInline')]
       .find(button => button.textContent?.includes('session-child'))
     expect(link).toBeDefined()
 
     const { childSessionId: _omitted, ...bareTask } = detailed.tasks[0] as IndexedRunView['tasks'][number]
     const bare: IndexedRunView = { ...detailed, tasks: [bareTask] }
     const withoutChild = await openTask(bare)
-    const absent = [...withoutChild.querySelectorAll('.dsh-pipeline-configUnset')]
+    const absent = [...withoutChild.querySelectorAll('.dsh-sop-configUnset')]
       .some(node => node.textContent === '∅')
     expect(absent).toBe(true)
   })
@@ -830,13 +830,13 @@ describe('task detail', () => {
     )
     await act(async () => { await Promise.resolve() })
     await act(async () => { await Promise.resolve() })
-    const node = container.querySelector('.dsh-pipeline-dagNode') as SVGGElement
+    const node = container.querySelector('.dsh-sop-dagNode') as SVGGElement
     await act(async () => {
       node.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
     })
     await act(async () => { await Promise.resolve() })
-    const link = [...container.querySelectorAll('.dsh-pipeline-linkInline')]
+    const link = [...container.querySelectorAll('.dsh-sop-linkInline')]
       .find(button => button.textContent?.includes('session-child')) as HTMLButtonElement
     await act(async () => { link.click(); await Promise.resolve() })
     expect(openSession).toHaveBeenCalledWith('session-child')
@@ -853,7 +853,7 @@ describe('task detail', () => {
     )
     await act(async () => { await Promise.resolve() })
     await act(async () => { await Promise.resolve() })
-    const node = container.querySelector('.dsh-pipeline-dagNode') as SVGGElement
+    const node = container.querySelector('.dsh-sop-dagNode') as SVGGElement
     await act(async () => {
       node.dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
@@ -1022,10 +1022,10 @@ describe('retry policy in the config view', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const config = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const config = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(tab => tab.textContent === en['config.tab']) as HTMLButtonElement
     await act(async () => { config.click(); await Promise.resolve() })
     const text = container.textContent ?? ''
@@ -1047,10 +1047,10 @@ describe('retry policy in the config view', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const config = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const config = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(tab => tab.textContent === en['config.tab']) as HTMLButtonElement
     await act(async () => { config.click(); await Promise.resolve() })
     const text = container.textContent ?? ''
@@ -1069,10 +1069,10 @@ describe('retry policy in the config view', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const config = [...container.querySelectorAll('.dsh-pipeline-tab')]
+    const config = [...container.querySelectorAll('.dsh-sop-tab')]
       .find(tab => tab.textContent === en['config.tab']) as HTMLButtonElement
     await act(async () => { config.click(); await Promise.resolve() })
     expect(container.textContent).not.toMatch(/\{\w+\}/u)
@@ -1151,7 +1151,7 @@ describe('the owner on a template', () => {
   /** A one-version template whose second node declares an owner. */
   const owned: TemplateSummaryView[] = [{
     id: 'tpl-own',
-    name: 'owned-pipeline',
+    name: 'owned-sop',
     currentVersion: 1,
     versions: [{
       version: 1,
@@ -1174,10 +1174,10 @@ describe('the owner on a template', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const labels = [...container.querySelectorAll('.dsh-pipeline-dagOwner')].map(node => node.textContent ?? '')
+    const labels = [...container.querySelectorAll('.dsh-sop-dagOwner')].map(node => node.textContent ?? '')
     // One node declares an owner; the other must not draw an empty label, which
     // would read as "the owner line failed to load" rather than "nobody is named".
     expect(labels).toHaveLength(1)
@@ -1185,7 +1185,7 @@ describe('the owner on a template', () => {
   })
 
   it('carries the owner into the copyable configuration document', () => {
-    // The document is what `pipeline_template` accepts, so an author can copy a
+    // The document is what `sop_template` accepts, so an author can copy a
     // template, change one node, and keep every owner. Asserted on the builder
     // rather than through a click: the button lookup could silently miss.
     const template = owned[0] as TemplateSummaryView
@@ -1220,7 +1220,7 @@ describe('the owner column in the template task table', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
     const text = container.textContent ?? ''
@@ -1251,7 +1251,7 @@ describe('spliced graphs', () => {
       version: 1,
       tasks: [
         { id: 'draft', do: 'Write the draft', dependsOn: [] },
-        { id: 'check', subPipeline: { templateId: 'fact-check', version: 1 }, dependsOn: ['draft'] },
+        { id: 'check', subSop: { templateId: 'fact-check', version: 1 }, dependsOn: ['draft'] },
         { id: 'publish', do: 'Publish', dependsOn: ['check'] },
       ],
     }],
@@ -1285,14 +1285,14 @@ describe('spliced graphs', () => {
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
     )
     await act(async () => {
-      (container.querySelector('.dsh-pipeline-cardBody') as HTMLButtonElement).click()
+      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
     const text = container.textContent ?? ''
     expect(text).toContain('fact-check')
-    expect(text).toContain(en['task.subPipelineVersion'].replace('{version}', '1'))
+    expect(text).toContain(en['task.subSopVersion'].replace('{version}', '1'))
     // The reference is a node of the authored graph, but its subtasks are not.
-    expect(container.querySelectorAll('.dsh-pipeline-dagNode')).toHaveLength(3)
+    expect(container.querySelectorAll('.dsh-sop-dagNode')).toHaveLength(3)
   })
 
   it('draws the spliced instance as a frame and opens a spliced task with its own instruction', async () => {
@@ -1310,10 +1310,10 @@ describe('spliced graphs', () => {
     for (let tick = 0; tick < 4; tick += 1) await act(async () => { await Promise.resolve() })
     const text = container.textContent ?? ''
     expect(text).toContain(en['runs.instances'])
-    expect(container.querySelectorAll('.dsh-pipeline-dagGroup')).toHaveLength(1)
+    expect(container.querySelectorAll('.dsh-sop-dagGroup')).toHaveLength(1)
     expect(text).toContain('check → fact-check')
 
-    const nodes = [...container.querySelectorAll('.dsh-pipeline-dagNode')] as SVGGElement[]
+    const nodes = [...container.querySelectorAll('.dsh-sop-dagNode')] as SVGGElement[]
     const spliced = nodes.find(node => node.textContent?.includes('check.extract'))
     expect(spliced).toBeDefined()
     await act(async () => {
@@ -1322,6 +1322,6 @@ describe('spliced graphs', () => {
     })
     const detail = container.textContent ?? ''
     expect(detail).toContain('Extract claims')
-    expect(detail).toContain(en['task.subPipeline'])
+    expect(detail).toContain(en['task.subSop'])
   })
 })

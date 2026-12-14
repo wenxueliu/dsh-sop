@@ -1,13 +1,13 @@
 /**
  * Version diff for one template.
  *
- * Editing a pipeline means appending a version, so the question an operator
+ * Editing a SOP means appending a version, so the question an operator
  * actually asks is "what changed between v2 and v3" — not "show me v3". This
  * module answers it as data: added, removed, and modified tasks, plus a field-level
  * diff for each task that survived.
  *
  * It is pure, so the page renders it and the tests assert on it without a DOM.
- * @module dsh-pipeline/diff
+ * @module dsh-sop/diff
  */
 
 /** One field that differs on a task present in both versions. */
@@ -59,7 +59,7 @@ export interface DiffReference {
 export interface DiffTask {
   id: string
   do?: string | undefined
-  subPipeline?: DiffReference | undefined
+  subSop?: DiffReference | undefined
   dependsOn: readonly string[]
   agent?: string | undefined
   model?: string | undefined
@@ -89,7 +89,7 @@ export interface DiffVersion {
 }
 
 /** Task fields compared when a task exists in both versions. */
-const TASK_FIELDS = ['do', 'sub_pipeline', 'depends_on', 'agent', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'output', 'retry', 'human', 'owner'] as const
+const TASK_FIELDS = ['do', 'sub_sop', 'depends_on', 'agent', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'output', 'retry', 'human', 'owner'] as const
 /** Version-level fields compared when both versions declare defaults. */
 const DEFAULT_FIELDS = ['provider', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'retry'] as const
 
@@ -102,7 +102,7 @@ const DEFAULT_FIELDS = ['provider', 'model', 'reasoningEffort', 'maxTokens', 'ag
 function taskFields(task: DiffTask): Record<string, string> {
   return {
     do: task.do ?? '',
-    sub_pipeline: describeReference(task.subPipeline),
+    sub_sop: describeReference(task.subSop),
     depends_on: [...task.dependsOn].join(', '),
     agent: task.agent ?? '',
     model: task.model ?? '',

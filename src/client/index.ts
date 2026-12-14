@@ -1,9 +1,9 @@
 /**
- * Browser half of dsh-pipeline: registers the `pipeline` right-sidebar page type,
+ * Browser half of dsh-sop: registers the `sop` right-sidebar page type,
  * its panel body, the Session-header entry that opens it, and the host-wide
- * Pipelines page with its sidebar entry. Session run state comes from the
- * `pipeline` Session projection; the page reads the host catalog over HTTP.
- * @module dsh-pipeline/client
+ * SOPs page with its sidebar entry. Session run state comes from the
+ * `sop` Session projection; the page reads the host catalog over HTTP.
+ * @module dsh-sop/client
  */
 
 import type {
@@ -15,34 +15,34 @@ import type {
 } from './contract.ts'
 import { subagentChatAddress } from './contract.ts'
 import { en, NS, zh } from './locales.ts'
-import { PipelineButton } from './PipelineButton.tsx'
-import { PipelinePanel } from './PipelinePanel.tsx'
+import { SopButton } from './SopButton.tsx'
+import { SopPanel } from './SopPanel.tsx'
 import { PreviewPanel } from './PreviewPanel.tsx'
 import { ReviewAction } from './ReviewAction.tsx'
 import styles from './styles.css'
-import { WorkflowsIcon } from './WorkflowsIcon.tsx'
-import { WorkflowsPage } from './WorkflowsPage.tsx'
+import { SopsIcon } from './SopsIcon.tsx'
+import { SopsPage } from './SopsPage.tsx'
 
 /** Services whose registries and seats this bundle contributes to. */
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight']
 
 /** Page kind: what `openTab` names and what the tab chips show. */
-const KIND = 'pipeline'
+const KIND = 'sop'
 /** This implementation's identity; also the key of the panel body registration. */
-const ID = 'dsh-pipeline'
+const ID = 'dsh-sop'
 /** Position of the panel's guide entry among every provider's entries. */
 const GUIDE_ORDER = 50
 /** Global panel id: the sidebar entry and the `main` seat share this key. */
-const WORKFLOWS_PANEL = 'workflows'
-/** Sidebar order for the Pipelines entry, beside the host's own global panels. */
-const WORKFLOWS_ORDER = 20
+const SOPS_PANEL = 'sops'
+/** Sidebar order for the SOPs entry, beside the host's own global panels. */
+const SOPS_ORDER = 20
 /** Page kind of the pending-confirmation graph: opened from the review card. */
-const PREVIEW_KIND = 'pipelinePreview'
+const PREVIEW_KIND = 'sopPreview'
 /** Identity of the preview page type; also its body and title registration key. */
-const PREVIEW_ID = 'dsh-pipeline/preview'
+const PREVIEW_ID = 'dsh-sop/preview'
 
 /**
- * Register the panel, its tab type, the header entry, and the Pipelines page.
+ * Register the panel, its tab type, the header entry, and the SOPs page.
  * @param ctx - browser context carrying slots, locale, and the right sidebar.
  */
 export function apply(ctx: ClientContext): void {
@@ -54,8 +54,8 @@ export function apply(ctx: ClientContext): void {
     tag.textContent = styles
     document.head.appendChild(tag)
     return () => { tag.remove() }
-  }, 'dsh-pipeline: stylesheet')
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-pipeline: dictionaries')
+  }, 'dsh-sop: stylesheet')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-sop: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: ID,
@@ -67,7 +67,7 @@ export function apply(ctx: ClientContext): void {
       title: () => t('panel.title'),
       description: () => t('panel.guide'),
     }],
-  }), 'dsh-pipeline: tab type')
+  }), 'dsh-sop: tab type')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: ID,
@@ -91,7 +91,7 @@ export function apply(ctx: ClientContext): void {
         }
       },
     }),
-  }, PipelinePanel)), 'dsh-pipeline: panel body')
+  }, SopPanel)), 'dsh-sop: panel body')
   ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities',
     id: ID,
@@ -100,9 +100,9 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({
       openPanel: () => { ctx.sidebarRight.openTab(KIND) },
-      openCatalog: () => { ctx.get('layout')?.selectPanel?.(WORKFLOWS_PANEL) },
+      openCatalog: () => { ctx.get('layout')?.selectPanel?.(SOPS_PANEL) },
     }),
-  }, PipelineButton)), 'dsh-pipeline: header entry')
+  }, SopButton)), 'dsh-sop: header entry')
 
   // Pending-confirmation graph: a page type rather than a resource, because the
   // draft it draws is staged per Session and named by no address.
@@ -111,12 +111,12 @@ export function apply(ctx: ClientContext): void {
     kind: PREVIEW_KIND,
     priority: 'extension',
     title: () => t('preview.title'),
-  }), 'dsh-pipeline: preview tab type')
+  }), 'dsh-sop: preview tab type')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: PREVIEW_ID,
     locale: NS,
-  }, PreviewPanel)), 'dsh-pipeline: preview body')
+  }, PreviewPanel)), 'dsh-sop: preview body')
   // The review card's extra action: opens the graph of the draft being approved.
   ctx.effect(() => ctx.slots.inject('conversation.plan-review.actions', () => ctx.slots.register({
     name: 'conversation.plan-review.actions',
@@ -128,12 +128,12 @@ export function apply(ctx: ClientContext): void {
       // to draw from its own Session scope.
       openPreview: () => { ctx.sidebarRight.openTab(PREVIEW_KIND) },
     }),
-  }, ReviewAction)), 'dsh-pipeline: preview action')
+  }, ReviewAction)), 'dsh-sop: preview action')
 
-  // Pipelines page: a first-class sidebar panel, not a Session surface.
+  // SOPs page: a first-class sidebar panel, not a Session surface.
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
-    key: WORKFLOWS_PANEL,
+    key: SOPS_PANEL,
     locale: NS,
     inject: () => ({
       // Resolved per click, so a profile without the workspace UI still renders
@@ -150,12 +150,12 @@ export function apply(ctx: ClientContext): void {
       sessionList: () => ctx.get('sessions')?.list as ObservableSnapshotLike<SessionListLike> | undefined,
       workspaceList: () => ctx.get('workspaces')?.list as ObservableSnapshotLike<WorkspaceSnapshotLike> | undefined,
     }),
-  }, WorkflowsPage)), 'dsh-pipeline: workflows page')
+  }, SopsPage)), 'dsh-sop: sops page')
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist',
-    id: WORKFLOWS_PANEL,
-    order: WORKFLOWS_ORDER,
+    id: SOPS_PANEL,
+    order: SOPS_ORDER,
     locale: NS,
-    label: () => t('workflows.title'),
-  }, WorkflowsIcon)), 'dsh-pipeline: workflows entry')
+    label: () => t('sops.title'),
+  }, SopsIcon)), 'dsh-sop: sops entry')
 }

@@ -1,5 +1,5 @@
 /**
- * The graph one pending `pipeline_template` confirmation is showing.
+ * The graph one pending `sop_template` confirmation is showing.
  *
  * A create blocks on the user's approval, and the review card in the composer
  * carries the draft as markdown — good for reading a task table, useless for
@@ -9,7 +9,7 @@
  *
  * The draft lives only as long as the confirmation: once the user approves or
  * asks for changes, the Host clears it and this view says so.
- * @module dsh-pipeline/client/PreviewPanel
+ * @module dsh-sop/client/PreviewPanel
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -68,23 +68,23 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
   const tasks = useMemo(() => (preview === undefined ? [] : previewTasks(preview)), [preview])
 
   if (state.status === 'loading') {
-    return <div className="dsh-pipeline-root"><p className="dsh-pipeline-pageNote">{t('preview.loading')}</p></div>
+    return <div className="dsh-sop-root"><p className="dsh-sop-pageNote">{t('preview.loading')}</p></div>
   }
   if (state.status === 'failed') {
     return (
-      <div className="dsh-pipeline-root">
-        <p className="dsh-pipeline-pageNote" role="alert">{`${t('preview.failed')} ${state.message}`}</p>
-        <button type="button" className="dsh-pipeline-refresh" onClick={() => { setAttempt(value => value + 1) }}>
-          {t('workflows.retry')}
+      <div className="dsh-sop-root">
+        <p className="dsh-sop-pageNote" role="alert">{`${t('preview.failed')} ${state.message}`}</p>
+        <button type="button" className="dsh-sop-refresh" onClick={() => { setAttempt(value => value + 1) }}>
+          {t('sops.retry')}
         </button>
       </div>
     )
   }
   if (preview === undefined) {
     return (
-      <div className="dsh-pipeline-root">
-        <p className="dsh-pipeline-empty">{t('preview.empty')}</p>
-        <p className="dsh-pipeline-emptyHint">{t('preview.emptyHint')}</p>
+      <div className="dsh-sop-root">
+        <p className="dsh-sop-empty">{t('preview.empty')}</p>
+        <p className="dsh-sop-emptyHint">{t('preview.emptyHint')}</p>
       </div>
     )
   }
@@ -94,15 +94,15 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
     : fill(t('preview.appendVersion'), { version: preview.target.version, current: preview.target.currentVersion ?? '-' })
 
   return (
-    <div className="dsh-pipeline-root dsh-pipeline-preview">
-      <header className="dsh-pipeline-previewHead">
-        <p className="dsh-pipeline-previewMeta">{versionLine}</p>
-        <h2 className="dsh-pipeline-previewTitle">{preview.draft.name}</h2>
+    <div className="dsh-sop-root dsh-sop-preview">
+      <header className="dsh-sop-previewHead">
+        <p className="dsh-sop-previewMeta">{versionLine}</p>
+        <h2 className="dsh-sop-previewTitle">{preview.draft.name}</h2>
         {preview.draft.description === undefined
           ? null
-          : <p className="dsh-pipeline-previewDescription">{preview.draft.description}</p>}
+          : <p className="dsh-sop-previewDescription">{preview.draft.description}</p>}
       </header>
-      <p className="dsh-pipeline-previewNote">{t('preview.pending')}</p>
+      <p className="dsh-sop-previewNote">{t('preview.pending')}</p>
       <DagGraph tasks={tasks} t={t} exportName={`${preview.draft.name}-preview`} compact />
     </div>
   )
@@ -118,7 +118,7 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
  */
 export function previewTasks(preview: StagedPreviewView): DagGraphTask[] {
   return preview.draft.tasks.map(task => {
-    const reference = task.subPipeline
+    const reference = task.subSop
     const routing = reference === undefined
       ? [task.agent, task.model].filter((value): value is string => value !== undefined).join(' · ')
       : `splices ${reference.templateId}${reference.version === undefined ? '' : ` v${String(reference.version)}`}`
@@ -150,7 +150,7 @@ function firstLine(task: TaskDefinitionView): string {
  */
 async function fetchPreview(sessionId: string, signal: AbortSignal): Promise<StagedPreviewView | undefined> {
   const response = await fetch(
-    new URL(`api/dsh-pipeline/preview/${encodeURIComponent(sessionId)}`, document.baseURI),
+    new URL(`api/dsh-sop/preview/${encodeURIComponent(sessionId)}`, document.baseURI),
     { signal, headers: { accept: 'application/json' } },
   )
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)

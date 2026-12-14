@@ -1,9 +1,9 @@
 /**
- * Sub-pipelines, driven through the whole plugin.
+ * Sub-SOPs, driven through the whole plugin.
  *
  * A reference is authoring sugar: when a run starts, the referenced version's
  * tasks join the same graph under qualified ids. What needs proving here is that
- * the run is one flat pipeline — the spliced tasks execute, see the actual
+ * the run is one flat task graph — the spliced tasks execute, see the actual
  * upstream data as their entry, keep their own gates, and resume at task
  * granularity rather than as an opaque unit.
  */
@@ -23,7 +23,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { apply as storageJson } from '@deepseek-ai/dsh-storage-json'
 import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
-import { PipelineService } from '../src/index.ts'
+import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
 
 /** An adapter that answers every call with a fixed line, and records the request. */
@@ -66,14 +66,14 @@ class FixtureWorkingDirectory extends Service {
 interface Mounted {
   ctx: Context
   root: Agent
-  service: PipelineService
+  service: SopService
   calls: string[]
   dispose: () => Promise<void>
 }
 
 /** Mount the plugin over an echo adapter. */
 async function mount(): Promise<Mounted> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-pipeline-sub-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-sop-sub-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -94,7 +94,7 @@ async function mount(): Promise<Mounted> {
     sessionId: brandString<SessionId>(`sub-root-${Math.random().toString(36).slice(2)}`),
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
-  await ctx.plugin(PipelineService, {
+  await ctx.plugin(SopService, {
     defaultProvider: 'local',
     maxConcurrentTasks: 4,
     taskTimeoutMs: 30_000,
@@ -110,14 +110,14 @@ async function mount(): Promise<Mounted> {
   return {
     ctx,
     root,
-    service: ctx.pipelines,
+    service: ctx.sops,
     calls: adapter.calls,
     dispose: async () => { await ctx.fiber.dispose() },
   }
 }
 
 /** Poll one run until it reports a terminal status. */
-async function waitForSettled(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForSettled(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if (view.status !== 'running' && view.status !== 'awaiting_human') return view
@@ -127,7 +127,7 @@ async function waitForSettled(service: PipelineService, agent: Agent, runId: str
 }
 
 /** Poll one run until a gate is holding. */
-async function waitForGate(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForGate(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if ((view.gates ?? []).length > 0) return view
@@ -169,7 +169,7 @@ function promptFor(calls: readonly string[], instruction: string): Record<string
   return found
 }
 
-describe('a sub-pipeline reference', () => {
+describe('a sub-sop reference', () => {
   it('splices the referenced tasks into one run and publishes the entry input', async () => {
     const { root, service, calls, dispose } = await mount()
     try {
@@ -184,7 +184,7 @@ describe('a sub-pipeline reference', () => {
         name: 'article',
         tasks: [
           { id: 'draft', do: 'write the draft' },
-          { id: 'check', subPipeline: { templateId: check.id }, depends_on: ['draft'] },
+          { id: 'check', subSop: { templateId: check.id }, depends_on: ['draft'] },
           { id: 'publish', do: 'publish the article', depends_on: ['check'] },
         ],
       })
@@ -228,7 +228,7 @@ describe('a sub-pipeline reference', () => {
         name: 'reviewed-article',
         tasks: [
           { id: 'draft', do: 'write the draft' },
-          { id: 'check', subPipeline: { templateId: check.id }, depends_on: ['draft'] },
+          { id: 'check', subSop: { templateId: check.id }, depends_on: ['draft'] },
         ],
       })
       const started = await service.startRun(root, { templateId: article.id })
@@ -256,7 +256,7 @@ describe('a sub-pipeline reference', () => {
         name: 'resumable-article',
         tasks: [
           { id: 'draft', do: 'write the draft' },
-          { id: 'check', subPipeline: { templateId: check.id }, depends_on: ['draft'] },
+          { id: 'check', subSop: { templateId: check.id }, depends_on: ['draft'] },
         ],
       })
       const started = await service.startRun(root, { templateId: article.id })
@@ -283,17 +283,17 @@ describe('a sub-pipeline reference', () => {
     try {
       await expect(service.createTemplate({
         name: 'broken',
-        tasks: [{ id: 'check', subPipeline: { templateId: 'nope' } }],
-      })).rejects.toMatchObject({ code: 'PIPELINE_TEMPLATE_INVALID' })
+        tasks: [{ id: 'check', subSop: { templateId: 'nope' } }],
+      })).rejects.toMatchObject({ code: 'SOP_TEMPLATE_INVALID' })
 
       const check = await service.createTemplate({ name: 'live-check', tasks: [{ id: 'extract', do: 'extract' }] })
       const article = await service.createTemplate({
         name: 'archived-target',
-        tasks: [{ id: 'check', subPipeline: { templateId: check.id } }],
+        tasks: [{ id: 'check', subSop: { templateId: check.id } }],
       })
       await service.archiveTemplate(check.id)
       await expect(service.startRun(root, { templateId: article.id })).rejects.toMatchObject({
-        code: 'PIPELINE_SUBPIPELINE_INVALID',
+        code: 'SOP_REFERENCE_INVALID',
       })
     } finally {
       await dispose()

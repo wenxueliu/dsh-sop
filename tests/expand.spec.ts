@@ -62,7 +62,7 @@ describe('expandVersion', () => {
     ])
     const root = template('article', [
       task('research'),
-      { id: 'check', subPipeline: { templateId: 'verify-template' }, depends_on: ['research'] },
+      { id: 'check', subSop: { templateId: 'verify-template' }, depends_on: ['research'] },
     ])
     const result = expand(root, [root, verification])
     expect(result.ok).toBe(true)
@@ -78,7 +78,7 @@ describe('expandVersion', () => {
     const root = template('article', [
       task('research'),
       task('draft', { depends_on: ['research'] }),
-      { id: 'check', subPipeline: { templateId: 'fact-check' }, depends_on: ['draft'] },
+      { id: 'check', subSop: { templateId: 'fact-check' }, depends_on: ['draft'] },
       task('publish', { depends_on: ['check'] }),
     ])
     const result = expand(root, [root, check])
@@ -109,7 +109,7 @@ describe('expandVersion', () => {
     const root = template('article', [
       task('research'),
       task('draft', { depends_on: ['research'] }),
-      { id: 'check', subPipeline: { templateId: 'fact-check' }, depends_on: ['research', 'draft'] },
+      { id: 'check', subSop: { templateId: 'fact-check' }, depends_on: ['research', 'draft'] },
     ])
     const result = expand(root, [root, check])
     const judge = definitionOf(result, 'check.judge')
@@ -124,7 +124,7 @@ describe('expandVersion', () => {
 
   it('publishes a single dependency as the entry text', () => {
     const check = template('fact-check', [task('judge')])
-    const root = template('article', [task('draft'), { id: 'check', subPipeline: { templateId: 'fact-check' }, depends_on: ['draft'] }])
+    const root = template('article', [task('draft'), { id: 'check', subSop: { templateId: 'fact-check' }, depends_on: ['draft'] }])
     const judge = definitionOf(expand(root, [root, check]), 'check.judge')
     const prompt = JSON.parse(renderTaskPrompt(judge, undefined, new Map([['draft', 'D']]))) as {
       input: { entry: string }
@@ -135,10 +135,10 @@ describe('expandVersion', () => {
   it('expands a reference nested inside a referenced template', () => {
     const deep = template('deep', [task('one')])
     const middle = template('middle', [
-      { id: 'deep', subPipeline: { templateId: 'deep' } },
+      { id: 'deep', subSop: { templateId: 'deep' } },
       task('two', { depends_on: ['deep'] }),
     ])
-    const root = template('root', [task('a'), { id: 'mid', subPipeline: { templateId: 'middle' }, depends_on: ['a'] }])
+    const root = template('root', [task('a'), { id: 'mid', subSop: { templateId: 'middle' }, depends_on: ['a'] }])
     const result = expand(root, [root, middle, deep])
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -153,8 +153,8 @@ describe('expandVersion', () => {
     const root = template('two-checks', [
       task('a'),
       task('b'),
-      { id: 'left', subPipeline: { templateId: 'fact-check' }, depends_on: ['a'] },
-      { id: 'right', subPipeline: { templateId: 'fact-check' }, depends_on: ['b'] },
+      { id: 'left', subSop: { templateId: 'fact-check' }, depends_on: ['a'] },
+      { id: 'right', subSop: { templateId: 'fact-check' }, depends_on: ['b'] },
     ])
     const result = expand(root, [root, check])
     expect(result.ok).toBe(true)
@@ -165,8 +165,8 @@ describe('expandVersion', () => {
   })
 
   it('refuses a reference cycle', () => {
-    const a = template('a', [{ id: 'to-b', subPipeline: { templateId: 'b' } }])
-    const b = template('b', [{ id: 'to-a', subPipeline: { templateId: 'a' } }])
+    const a = template('a', [{ id: 'to-b', subSop: { templateId: 'b' } }])
+    const b = template('b', [{ id: 'to-a', subSop: { templateId: 'a' } }])
     const result = expand(a, [a, b])
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -174,7 +174,7 @@ describe('expandVersion', () => {
   })
 
   it('refuses a reference to itself', () => {
-    const a = template('a', [{ id: 'self', subPipeline: { templateId: 'a' } }])
+    const a = template('a', [{ id: 'self', subSop: { templateId: 'a' } }])
     const result = expand(a, [a])
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -185,23 +185,23 @@ describe('expandVersion', () => {
     const archived = template('old', [task('x')], { archived: true })
     const live = template('live', [task('x')])
     const root = template('root', [
-      { id: 'missing', subPipeline: { templateId: 'nope' } },
-      { id: 'archived', subPipeline: { templateId: 'old' } },
-      { id: 'version', subPipeline: { templateId: 'live', version: 7 } },
+      { id: 'missing', subSop: { templateId: 'nope' } },
+      { id: 'archived', subSop: { templateId: 'old' } },
+      { id: 'version', subSop: { templateId: 'live', version: 7 } },
     ])
     const result = expand(root, [root, archived, live])
     expect(result.ok).toBe(false)
     if (result.ok) return
     const text = result.violations.join('\n')
-    expect(text).toContain('unknown pipeline template "nope"')
+    expect(text).toContain('unknown sop template "nope"')
     expect(text).toContain('is archived')
     expect(text).toContain('has no version 7')
   })
 
   it('enforces the nesting depth limit', () => {
     const deep = template('deep', [task('one')])
-    const middle = template('middle', [{ id: 'deep', subPipeline: { templateId: 'deep' } }])
-    const root = template('root', [{ id: 'mid', subPipeline: { templateId: 'middle' } }])
+    const middle = template('middle', [{ id: 'deep', subSop: { templateId: 'deep' } }])
+    const root = template('root', [{ id: 'mid', subSop: { templateId: 'middle' } }])
     const result = expandVersion(
       root,
       root.versions[0] as TemplateVersion,
@@ -215,7 +215,7 @@ describe('expandVersion', () => {
 
   it('enforces the expanded task budget', () => {
     const big = template('big', [task('a'), task('b'), task('c')])
-    const root = template('root', [{ id: 'big', subPipeline: { templateId: 'big' } }])
+    const root = template('root', [{ id: 'big', subSop: { templateId: 'big' } }])
     const result = expandVersion(root, root.versions[0] as TemplateVersion, catalog(root, big), { maxDepth: 3, maxTasks: 2 })
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -225,7 +225,7 @@ describe('expandVersion', () => {
   it('refuses an id collision between an authored id and a qualified one', () => {
     const check = template('fact-check', [task('extract')])
     const root = template('root', [
-      { id: 'check', subPipeline: { templateId: 'fact-check' } },
+      { id: 'check', subSop: { templateId: 'fact-check' } },
       task('check.extract'),
     ])
     const result = expand(root, [root, check])
@@ -244,7 +244,7 @@ describe('expandVersion', () => {
       ],
       currentVersion: 2,
     }
-    const root = template('root', [{ id: 'check', subPipeline: { templateId: 'fact-check' } }])
+    const root = template('root', [{ id: 'check', subSop: { templateId: 'fact-check' } }])
     const result = expand(root, [root, check])
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -258,7 +258,7 @@ describe('rehydrateExpansion', () => {
     const check = template('fact-check', [task('extract'), task('verify', { depends_on: ['extract'] })])
     const root = template('article', [
       task('draft'),
-      { id: 'check', subPipeline: { templateId: 'fact-check' }, depends_on: ['draft'] },
+      { id: 'check', subSop: { templateId: 'fact-check' }, depends_on: ['draft'] },
       task('publish', { depends_on: ['check'] }),
     ])
     const expanded = expand(root, [root, check])
@@ -274,7 +274,7 @@ describe('rehydrateExpansion', () => {
 
   it('refuses a snapshot whose template version is gone', () => {
     const check = template('fact-check', [task('one')])
-    const root = template('root', [{ id: 'check', subPipeline: { templateId: 'fact-check' } }])
+    const root = template('root', [{ id: 'check', subSop: { templateId: 'fact-check' } }])
     const expanded = expand(root, [root, check])
     if (!expanded.ok || expanded.snapshot === undefined) throw new Error('expected a snapshot')
     const rebuilt = rehydrateExpansion(expanded.snapshot, catalog(root))

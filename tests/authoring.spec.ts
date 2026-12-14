@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { declinedError, reviewDraft } from '../src/confirm.ts'
-import { PipelineError } from '../src/errors.ts'
+import { SopError } from '../src/errors.ts'
 import { checkWarning, gateWarning, outputWarning, parallelWarning, renderDraftMarkdown } from '../src/preview.ts'
 import type { TemplateDraft } from '../src/preview.ts'
 
@@ -41,77 +41,77 @@ function seam(answer: { id: string; selected: string[]; custom?: string } | 'thr
 
 /** The review request every case shares, with the fields a test cares about overridden. */
 const request = (overrides: Partial<{ markdown: string; name: string; target: string; agent: unknown }> = {}) => ({
-  markdown: '# Pipeline “tech-article”',
+  markdown: '# Sop “tech-article”',
   name: 'tech-article',
-  target: 'a new pipeline template',
+  target: 'a new sop template',
   agent: {},
   ...overrides,
 })
 
 describe('reviewDraft', () => {
   it('asks one plan-review question carrying the rendered draft', async () => {
-    const questions = seam({ id: 'pipeline-template-review', selected: ['Create'] })
+    const questions = seam({ id: 'sop-template-review', selected: ['Create'] })
     const outcome = await reviewDraft(questions as never, 'create', request())
     expect(outcome.approved).toBe(true)
     const asked = questions.requests[0]?.questions[0]
-    expect(asked?.id).toBe('pipeline-template-review')
-    expect(asked?.detail).toBe('# Pipeline “tech-article”')
+    expect(asked?.id).toBe('sop-template-review')
+    expect(asked?.detail).toBe('# Sop “tech-article”')
     expect(asked?.options.map(option => option.label)).toEqual(['Create', 'Keep editing'])
     // The intent is what turns the option list into a decision card.
     expect(asked?.intent).toMatchObject({ kind: 'plan-review', approve: 'Create' })
   })
 
   it('treats the revise option as a refusal', async () => {
-    const questions = seam({ id: 'pipeline-template-review', selected: ['Keep editing'] })
+    const questions = seam({ id: 'sop-template-review', selected: ['Keep editing'] })
     const outcome = await reviewDraft(questions as never, 'create', request())
     expect(outcome.approved).toBe(false)
     expect(outcome.feedback).toBeUndefined()
   })
 
   it('carries free-form feedback back to the model', async () => {
-    const questions = seam({ id: 'pipeline-template-review', selected: [], custom: 'use three tasks, not two' })
+    const questions = seam({ id: 'sop-template-review', selected: [], custom: 'use three tasks, not two' })
     const outcome = await reviewDraft(questions as never, 'create', request())
     expect(outcome.approved).toBe(false)
     expect(outcome.feedback).toBe('use three tasks, not two')
   })
 
   it('refuses an ambiguous answer instead of reading it as consent', async () => {
-    const questions = seam({ id: 'pipeline-template-review', selected: ['Create', 'Keep editing'] })
+    const questions = seam({ id: 'sop-template-review', selected: ['Create', 'Keep editing'] })
     const outcome = await reviewDraft(questions as never, 'create', request())
     expect(outcome.approved).toBe(false)
   })
 
   it('refuses when the profile has no user-questions channel', async () => {
     await expect(reviewDraft(undefined, 'create', request()))
-      .rejects.toMatchObject({ code: 'PIPELINE_CONFIRMATION_UNAVAILABLE' })
+      .rejects.toMatchObject({ code: 'SOP_CONFIRMATION_UNAVAILABLE' })
   })
 
   it('refuses when the review could not be shown', async () => {
     const questions = seam('throw')
     const error = await reviewDraft(questions as never, 'create', request()).catch((cause: unknown) => cause)
-    expect(error).toBeInstanceOf(PipelineError)
-    expect((error as PipelineError).code).toBe('PIPELINE_CONFIRMATION_UNAVAILABLE')
-    expect((error as PipelineError).message).toContain('no answerer accepted the request')
+    expect(error).toBeInstanceOf(SopError)
+    expect((error as SopError).code).toBe('SOP_CONFIRMATION_UNAVAILABLE')
+    expect((error as SopError).message).toContain('no answerer accepted the request')
   })
 
   it('refuses when the batch answers a different review', async () => {
     // An archive answer must never be read as consent for a create: the ids differ
     // precisely so a stale or mismatched batch cannot grant the wrong action.
-    const questions = seam({ id: 'pipeline-template-archive', selected: ['Create'] })
+    const questions = seam({ id: 'sop-template-archive', selected: ['Create'] })
     const error = await reviewDraft(questions as never, 'create', request()).catch((cause: unknown) => cause)
-    expect((error as PipelineError).code).toBe('PIPELINE_CONFIRMATION_UNAVAILABLE')
-    expect((error as PipelineError).message).toContain('no answer')
+    expect((error as SopError).code).toBe('SOP_CONFIRMATION_UNAVAILABLE')
+    expect((error as SopError).message).toContain('no answer')
   })
 })
 
 describe('reviewDraft archive', () => {
   it('asks under its own id with Archive / Cancel', async () => {
-    const questions = seam({ id: 'pipeline-template-archive', selected: ['Archive'] })
-    const outcome = await reviewDraft(questions as never, 'archive', request({ name: 'legacy', target: 'pipeline template' }))
+    const questions = seam({ id: 'sop-template-archive', selected: ['Archive'] })
+    const outcome = await reviewDraft(questions as never, 'archive', request({ name: 'legacy', target: 'sop template' }))
     expect(outcome.approved).toBe(true)
     const asked = questions.requests[0]?.questions[0]
-    expect(asked?.id).toBe('pipeline-template-archive')
-    expect(asked?.header).toBe('Archive pipeline')
+    expect(asked?.id).toBe('sop-template-archive')
+    expect(asked?.header).toBe('Archive sop')
     expect(asked?.question).toContain('legacy')
     expect(asked?.options.map(option => option.label)).toEqual(['Archive', 'Cancel'])
     expect(asked?.intent).toMatchObject({ kind: 'plan-review', approve: 'Archive' })
@@ -119,13 +119,13 @@ describe('reviewDraft archive', () => {
 
   it('reads Create as no consent for an archive', async () => {
     // The labels are per action, so one action's affirmative is not the other's.
-    const questions = seam({ id: 'pipeline-template-archive', selected: ['Create'] })
+    const questions = seam({ id: 'sop-template-archive', selected: ['Create'] })
     const outcome = await reviewDraft(questions as never, 'archive', request())
     expect(outcome.approved).toBe(false)
   })
 
   it('treats Cancel as a refusal', async () => {
-    const questions = seam({ id: 'pipeline-template-archive', selected: ['Cancel'] })
+    const questions = seam({ id: 'sop-template-archive', selected: ['Cancel'] })
     const outcome = await reviewDraft(questions as never, 'archive', request())
     expect(outcome.approved).toBe(false)
   })
@@ -133,7 +133,7 @@ describe('reviewDraft archive', () => {
 
 describe('declinedError', () => {
   it('tells the model nothing was written', () => {
-    expect(declinedError(undefined).code).toBe('PIPELINE_CONFIRMATION_DECLINED')
+    expect(declinedError(undefined).code).toBe('SOP_CONFIRMATION_DECLINED')
     expect(declinedError(undefined).message).toContain('nothing was written')
   })
 
@@ -145,9 +145,9 @@ describe('declinedError', () => {
 })
 
 describe('renderDraftMarkdown', () => {
-  it('starts with a heading naming the pipeline', () => {
+  it('starts with a heading naming the sop', () => {
     const markdown = renderDraftMarkdown(draft(), { version: 1 })
-    expect(markdown.split('\n')[0]).toBe('# Pipeline “tech-article”')
+    expect(markdown.split('\n')[0]).toBe('# Sop “tech-article”')
   })
 
   it('says what a new template becomes', () => {

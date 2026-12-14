@@ -1,6 +1,6 @@
 /**
- * HTTP surface for the browser half of the Pipelines page: one read-only
- * catalog under `/api/dsh-pipeline`.
+ * HTTP surface for the browser half of the SOPs page: one read-only
+ * catalog under `/api/dsh-sop`.
  *
  * Everything here is read-only. Creating a template and starting, polling, or
  * aborting a run stay on the agent tools, which carry the calling Agent the run
@@ -10,20 +10,20 @@
  * dispatches every shape below it, which keeps the plugin's claim on the shared
  * `/api` tree to one entry: a second prefix or a set of overlapping prefixes
  * would fight the Connection transport's own `/api` handler over dispatch order.
- * @module dsh-pipeline/http
+ * @module dsh-sop/http
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 // Registers the `ctx.webServer` Context member; imported for its declaration merge only.
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import type { PipelineService } from './index.ts'
+import type { SopService } from './index.ts'
 import type { StagedPreview } from './preview.ts'
 import { DEFAULT_RUN_PAGE } from './run-index.ts'
 import type { RunIndexRecord } from './run-index.ts'
 import type { TemplateView } from './types.ts'
 
 /** Every route owned by this plugin lives below this prefix. */
-export const API_PREFIX = '/api/dsh-pipeline'
+export const API_PREFIX = '/api/dsh-sop'
 /** Run catalog: every indexed run, newest first; `/{id}` for one run. */
 export const RUNS_ROUTE = `${API_PREFIX}/runs`
 /** Template catalog: every template version; `/{id}` for one template. */
@@ -119,11 +119,11 @@ function segmentsBelow(pathname: string): string[] {
 /**
  * Answer one catalog request. Exported for the route test, which drives it
  * directly instead of standing up a Web carrier.
- * @param pipelines - the service holding templates and the run catalog.
+ * @param sops - the service holding templates and the run catalog.
  * @param request - the incoming request.
  * @returns the JSON answer, or a 404/405 when the path or method is not one of ours.
  */
-export async function handleCatalogRequest(pipelines: PipelineService, request: Request): Promise<Response> {
+export async function handleCatalogRequest(sops: SopService, request: Request): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return json({ error: 'method not allowed' }, 405)
   }
@@ -134,10 +134,10 @@ export async function handleCatalogRequest(pipelines: PipelineService, request: 
 
   if (collection === 'runs') {
     if (id === undefined) {
-      return json({ runs: pipelines.listIndexedRuns(limitOf(url, DEFAULT_RUN_PAGE)) } satisfies RunsPayload)
+      return json({ runs: sops.listIndexedRuns(limitOf(url, DEFAULT_RUN_PAGE)) } satisfies RunsPayload)
     }
-    const run = pipelines.getIndexedRun(id)
-    if (run === undefined) return json({ error: `unknown pipeline run "${id}"` }, 404)
+    const run = sops.getIndexedRun(id)
+    if (run === undefined) return json({ error: `unknown sop run "${id}"` }, 404)
     // The row already names its template and version, which is all the detail
     // view shows; shipping the whole template here would be dead weight.
     return json({ run } satisfies RunDetailPayload)
@@ -151,23 +151,23 @@ export async function handleCatalogRequest(pipelines: PipelineService, request: 
       const query = url.searchParams.get('q')
       const includeArchived = url.searchParams.get('archived')
       return json({
-        templates: pipelines.listTemplates({
+        templates: sops.listTemplates({
           ...query === null || query.trim() === '' ? {} : { query },
           ...includeArchived === null ? {} : { includeArchived: includeArchived === 'true' || includeArchived === '1' },
         }),
       } satisfies TemplatesPayload)
     }
-    const template = pipelines.findTemplate(id)
-    if (template === undefined) return json({ error: `unknown pipeline template "${id}"` }, 404)
+    const template = sops.findTemplate(id)
+    if (template === undefined) return json({ error: `unknown sop template "${id}"` }, 404)
     return json({
       template,
-      runs: pipelines.listIndexedRuns(DEFAULT_RUN_PAGE).filter(run => run.templateId === id),
+      runs: sops.listIndexedRuns(DEFAULT_RUN_PAGE).filter(run => run.templateId === id),
       // The effective-config view needs the bottom layer of the cascade, and the
       // retry ceiling, which is the operator's rather than the template's.
       defaults: {
-        defaultProvider: pipelines.runtimeDefaults().defaultProvider,
-        maxTaskAttempts: pipelines.runtimeDefaults().maxTaskAttempts,
-        maxRetryBackoffMs: pipelines.runtimeDefaults().maxRetryBackoffMs,
+        defaultProvider: sops.runtimeDefaults().defaultProvider,
+        maxTaskAttempts: sops.runtimeDefaults().maxTaskAttempts,
+        maxRetryBackoffMs: sops.runtimeDefaults().maxRetryBackoffMs,
       },
     } satisfies TemplateDetailPayload)
   }
@@ -176,7 +176,7 @@ export async function handleCatalogRequest(pipelines: PipelineService, request: 
     if (id === undefined) return json({ error: 'not found' }, 404)
     // Nothing under review is a normal answer, not a 404: the panel polls this
     // while a confirmation is pending and must be able to see it end.
-    return json({ preview: pipelines.getStagedPreview(id) ?? null } satisfies PreviewPayload)
+    return json({ preview: sops.getStagedPreview(id) ?? null } satisfies PreviewPayload)
   }
 
   return json({ error: 'not found' }, 404)
@@ -187,14 +187,14 @@ export async function handleCatalogRequest(pipelines: PipelineService, request: 
  * The route is optional: a profile without the Web carrier keeps the agent tools
  * and the Session-scoped panel.
  * @param ctx - plugin context.
- * @param pipelines - the service holding templates and the run catalog.
+ * @param sops - the service holding templates and the run catalog.
  */
-export function registerRoutes(ctx: Context, pipelines: PipelineService): void {
+export function registerRoutes(ctx: Context, sops: SopService): void {
   ctx.inject(['webServer'], (scope) => {
     scope.effect(() => scope.webServer.register({
       kind: 'prefix',
       path: API_PREFIX,
-      resource: (request: Request) => handleCatalogRequest(pipelines, request),
-    }), `dsh-pipeline: ${API_PREFIX}`)
+      resource: (request: Request) => handleCatalogRequest(sops, request),
+    }), `dsh-sop: ${API_PREFIX}`)
   })
 }

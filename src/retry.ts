@@ -12,7 +12,7 @@
  * more of this host's budget than its owner permitted.
  *
  * Pure: no clock, no waiting. The caller injects both.
- * @module dsh-pipeline/retry
+ * @module dsh-sop/retry
  */
 
 import type { FailureEnvelope } from './failure.ts'

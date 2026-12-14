@@ -1,11 +1,13 @@
-# dsh-pipeline
+# dsh-sop
 
-The domain of durable DAG pipelines in the DeepSeek Harness: reusable, versioned task graphs and the Sessions that execute them.
+The domain of durable DAG SOPs in the DeepSeek Harness: reusable, versioned task graphs and the Sessions that execute them.
+
+The plugin is an **SOP engine**, and the two words are positional: an SOP is one scenario's standing procedure ("write the weekly digest"), a **template** is the stored definition of it, and a **run** is one execution. So a template *is* an SOP, but a run is not, and no entity is renamed `sop` in code.
 
 ## Catalog
 
 **Template**:
-A durable, host-wide definition of a task graph: an identity, a name and description, and an append-only list of versions.
+A durable, host-wide definition of a task graph: an identity, a name and description, and an append-only list of versions. One template is one scenario's SOP.
 _Avoid_: workflow, job, flow, pipeline (when the stored object is meant)
 
 **Version**:
@@ -17,7 +19,7 @@ _Avoid_: revision, iteration
 A task that carries no instruction of its own: at run start it contributes
 another template version's tasks to the same graph. It buys reuse and version
 history, not an execution unit.
-_Avoid_: sub-flow, include, child pipeline, sub-pipeline (in the domain; the UI may say it)
+_Avoid_: sub-flow, include, child SOP, sub-SOP (in the domain; the UI may say it)
 
 **Defaults**:
 The runtime settings a version shares with every task that does not override them.
@@ -207,10 +209,10 @@ _Avoid_: rename, edit
 ## Reading
 
 **Host catalog**:
-The derived, host-wide record of templates and runs that the Pipelines page reads, so work started in any Session is findable.
+The derived, host-wide record of templates and runs that the SOPs page reads, so work started in any Session is findable.
 _Avoid_: index, registry
 
-**Pipelines page**:
+**SOPs page**:
 The read-only host-wide surface that lists every template and every run as a DAG.
 _Avoid_: dashboard
 

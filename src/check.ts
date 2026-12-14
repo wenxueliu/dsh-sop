@@ -7,7 +7,7 @@
  * the verdict is grounded in the artifacts. No provider, clock, or shell here, so
  * the rules are testable on their own
  * ([ADR 0009](../../docs/adr/0009-a-check-node-runs-its-checks-in-parallel.md)).
- * @module dsh-pipeline/check
+ * @module dsh-sop/check
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

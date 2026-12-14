@@ -1,6 +1,6 @@
 /**
  * Host-level run index: a derived catalog of runs across every Session, so the
- * global Pipelines panel can list them without reading Session logs. The Session
+ * global SOPs panel can list them without reading Session logs. The Session
  * log stays the source of truth for one run's detail; this table is a bounded,
  * rebuildable catalog keyed by run id.
  *
@@ -8,7 +8,7 @@
  * output and error — because the panel draws the run as a DAG rather than a flat
  * list. Outputs are bounded on write so one runaway task cannot grow the catalog
  * without limit.
- * @module dsh-pipeline/run-index
+ * @module dsh-sop/run-index
  */
 
 import { z } from 'zod'
@@ -159,7 +159,7 @@ export type IndexedVerdict = z.infer<typeof indexedVerdictSchema>
 
 /** The run catalog domain; separate from templates so neither needs a migration. */
 export const runsDomain = defineDomain({
-  name: 'dsh_pipeline_runs',
+  name: 'dsh_sop_runs',
   version: 11,
   // v1 rows lack the graph fields, v2 the resolved config, v3 per-task timing,
   // v4 the container session, v5 the attempt and failure records, v6 the

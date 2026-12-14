@@ -1,20 +1,20 @@
 /**
- * Right-sidebar body: every pipeline run of the Session, newest first, each
+ * Right-sidebar body: every SOP run of the Session, newest first, each
  * drawn as its own sheet with per-node state. State arrives through the
- * `pipeline` projection, which the host pushes on each record, so no polling
+ * `sop` projection, which the host pushes on each record, so no polling
  * reaches the server.
- * @module dsh-pipeline/client/PipelinePanel
+ * @module dsh-sop/client/SopPanel
  */
 
 import { useEffect, useState } from 'react'
 import { IconCompareSplitOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PipelinePanelProps, Translate } from './contract.ts'
+import type { SopPanelProps, Translate } from './contract.ts'
 import { DagGraph } from './DagGraph.tsx'
 import type { DagGraphTask } from './DagGraph.tsx'
 import { instanceGroups } from './groups.ts'
 import { fill } from './locales.ts'
 import type { RunView, TaskView } from './wire.ts'
-import { displayRunStatus, readPipelineView } from './wire.ts'
+import { displayRunStatus, readSopView } from './wire.ts'
 import { StatusMark, elapsed } from './ui.tsx'
 
 const UNKNOWN_DURATION = '∅'
@@ -35,8 +35,8 @@ function displayStatus(run: RunView): ReturnType<typeof displayRunStatus> {
  * @param props - Session projection seat and this bundle's translator.
  * @returns the run list, or the empty state when the Session has no runs.
  */
-export function PipelinePanel({ useProjection, t, sessionId, openAside }: PipelinePanelProps) {
-  const view = readPipelineView(useProjection('pipeline'))
+export function SopPanel({ useProjection, t, sessionId, openAside }: SopPanelProps) {
+  const view = readSopView(useProjection('sop'))
   const runs = view === undefined ? [] : [...view.runs].reverse()
   const live = runs.some(run => run.status === 'running')
   const now = useNow(live)
@@ -45,26 +45,26 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
 
   if (runs.length === 0) {
     return (
-      <div className="dsh-pipeline-root">
-        <p className="dsh-pipeline-empty">{t('panel.empty')}</p>
-        <p className="dsh-pipeline-emptyHint">{t('panel.emptyHint')}</p>
-        <p className="dsh-pipeline-emptyExample">{t('panel.emptyExample')}</p>
+      <div className="dsh-sop-root">
+        <p className="dsh-sop-empty">{t('panel.empty')}</p>
+        <p className="dsh-sop-emptyHint">{t('panel.emptyHint')}</p>
+        <p className="dsh-sop-emptyExample">{t('panel.emptyExample')}</p>
       </div>
     )
   }
 
   return (
-    <div className="dsh-pipeline-root">
-      <ul className="dsh-pipeline-runs">
+    <div className="dsh-sop-root">
+      <ul className="dsh-sop-runs">
         {runs.map((run, index) => {
           const expanded = toggled[run.runId] ?? index === 0
           const done = run.tasks.filter(task => task.status === 'done' || task.status === 'awaiting_human').length
           const status = displayStatus(run)
           return (
-            <li key={run.runId} className="dsh-pipeline-run">
+            <li key={run.runId} className="dsh-sop-run">
               <button
                 type="button"
-                className="dsh-pipeline-runHeader"
+                className="dsh-sop-runHeader"
                 aria-expanded={expanded}
                 title={fill(t('run.label'), {
                   template: `${run.templateId} v${run.templateVersion}`,
@@ -74,26 +74,26 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
                   setToggled(previous => ({ ...previous, [run.runId]: !expanded }))
                 }}
               >
-                <span className="dsh-pipeline-chevron" aria-hidden>{expanded ? '▾' : '▸'}</span>
-                <span className="dsh-pipeline-runTitle">
+                <span className="dsh-sop-chevron" aria-hidden>{expanded ? '▾' : '▸'}</span>
+                <span className="dsh-sop-runTitle">
                   {run.templateId}
                   {' '}
-                  <span className="dsh-pipeline-duration dsh-pipeline-mono">{fill(t('run.version'), { version: run.templateVersion })}</span>
+                  <span className="dsh-sop-duration dsh-sop-mono">{fill(t('run.version'), { version: run.templateVersion })}</span>
                   {run.resumedFrom === undefined
                     ? null
                     : (
-                      <span className="dsh-pipeline-tag" title={t('runs.resumedFromHint')}>
+                      <span className="dsh-sop-tag" title={t('runs.resumedFromHint')}>
                         {fill(t('panel.resumedFrom'), { run: run.resumedFrom })}
                       </span>
                     )}
                 </span>
-                <span className="dsh-pipeline-runMeta">
-                  <span className="dsh-pipeline-status" data-status={status}>
+                <span className="dsh-sop-runMeta">
+                  <span className="dsh-sop-status" data-status={status}>
                     <StatusMark status={status} />
                     {t(`run.status.${status}`)}
                   </span>
-                  <span className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total: run.tasks.length })}</span>
-                  <span className="dsh-pipeline-duration dsh-pipeline-mono">
+                  <span className="dsh-sop-mono">{fill(t('run.progress'), { done, total: run.tasks.length })}</span>
+                  <span className="dsh-sop-duration dsh-sop-mono">
                     {elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}
                   </span>
                 </span>
@@ -111,15 +111,15 @@ export function PipelinePanel({ useProjection, t, sessionId, openAside }: Pipeli
                       compact
                     />
                     {(run.gates ?? []).map(gate => (
-                      <p key={gate.taskId} className="dsh-pipeline-gate">
+                      <p key={gate.taskId} className="dsh-sop-gate">
                         <StatusMark status="awaiting_human" />
-                        <span className="dsh-pipeline-gateText">{t('task.gateOpen')}</span>
-                        <span className="dsh-pipeline-gateTargets">
+                        <span className="dsh-sop-gateText">{t('task.gateOpen')}</span>
+                        <span className="dsh-sop-gateTargets">
                           {t('task.gateTargets')}: {gate.targets.join(', ')}
                         </span>
                       </p>
                     ))}
-                    <ul className="dsh-pipeline-tasks">
+                    <ul className="dsh-sop-tasks">
                       {run.tasks.map(task => (
                         <TaskRow
                           key={task.id}
@@ -184,38 +184,38 @@ function TaskRow({ task, t, now, onOpenAside }: {
     : elapsed(t, task.startedAt, task.endedAt, task.status === 'in_progress', now)
   const label = task.title ?? task.id
   return (
-    <li className="dsh-pipeline-task" data-status={task.status}>
-      <span className="dsh-pipeline-taskIcon" role="img" aria-label={t(`task.status.${task.status}`)}>
+    <li className="dsh-sop-task" data-status={task.status}>
+      <span className="dsh-sop-taskIcon" role="img" aria-label={t(`task.status.${task.status}`)}>
         <StatusMark status={task.status} />
       </span>
-      <span className="dsh-pipeline-taskTitle" title={label}>{label}</span>
+      <span className="dsh-sop-taskTitle" title={label}>{label}</span>
       {(task.round ?? 1) > 1
-        ? <span className="dsh-pipeline-tag">{fill(t('task.round'), { n: task.round ?? 1 })}</span>
+        ? <span className="dsh-sop-tag">{fill(t('task.round'), { n: task.round ?? 1 })}</span>
         : null}
       {(task.attempts ?? 1) > 1
-        ? <span className="dsh-pipeline-tag">{fill(t('task.attemptCountInferred'), { n: task.attempts ?? 1 })}</span>
+        ? <span className="dsh-sop-tag">{fill(t('task.attemptCountInferred'), { n: task.attempts ?? 1 })}</span>
         : null}
       {task.instance === undefined
         ? null
-        : <span className="dsh-pipeline-tag" title={fill(t('task.instancePath'), { path: task.instance })}>{task.instance}</span>}
+        : <span className="dsh-sop-tag" title={fill(t('task.instancePath'), { path: task.instance })}>{task.instance}</span>}
       {task.human === true
-        ? <span className="dsh-pipeline-tag" title={t('task.gateOpen')}>{t('task.gate')}</span>
+        ? <span className="dsh-sop-tag" title={t('task.gateOpen')}>{t('task.gate')}</span>
         : null}
       {task.restored === true
-        ? <span className="dsh-pipeline-tag" title={t('task.restoredHint')}>{t('task.restored')}</span>
+        ? <span className="dsh-sop-tag" title={t('task.restoredHint')}>{t('task.restored')}</span>
         : null}
       {onOpenAside === undefined
-        ? <span className="dsh-pipeline-duration dsh-pipeline-mono">{duration}</span>
+        ? <span className="dsh-sop-duration dsh-sop-mono">{duration}</span>
         : (
-          <span className="dsh-pipeline-taskActions">
-            <span className="dsh-pipeline-duration dsh-pipeline-mono">{duration}</span>
+          <span className="dsh-sop-taskActions">
+            <span className="dsh-sop-duration dsh-sop-mono">{duration}</span>
             {/* The panel is itself a tab of this Session's right sidebar, so this
                 opens the child's conversation in a second pane beside the graph
                 rather than navigating away from the run. An icon rather than a
                 label: the column is narrow and the task title needs the room. */}
             <button
               type="button"
-              className="dsh-pipeline-taskAside"
+              className="dsh-sop-taskAside"
               aria-label={t('panel.openAside')}
               title={t('panel.openAsideHint')}
               onClick={onOpenAside}
@@ -224,9 +224,9 @@ function TaskRow({ task, t, now, onOpenAside }: {
             </button>
           </span>
         )}
-      {task.error === undefined ? null : <p className="dsh-pipeline-error">{task.error}</p>}
+      {task.error === undefined ? null : <p className="dsh-sop-error">{task.error}</p>}
       {task.output === undefined ? null : (
-        <details className="dsh-pipeline-output">
+        <details className="dsh-sop-output">
           <summary>{t('task.output')}</summary>
           <pre>{task.output}</pre>
         </details>

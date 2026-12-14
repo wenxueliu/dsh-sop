@@ -1,6 +1,6 @@
 /**
- * Model-facing tools over `ctx.pipelines`: template authoring and run control.
- * @module dsh-pipeline/tools
+ * Model-facing tools over `ctx.sops`: template authoring and run control.
+ * @module dsh-sop/tools
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -11,13 +11,13 @@ import type { InferValue, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { declinedError, reviewDraft } from './confirm.ts'
 import type { UserQuestions } from './confirm.ts'
-import { PipelineError } from './errors.ts'
+import { SopError } from './errors.ts'
 import type { CheckSpec, CreateTemplateInput, RetryPolicyView, TaskDefaultsView, TaskDefinition } from './types.ts'
 
 /** Cordis plugin name. */
-export const name = 'pipeline-tools'
-/** Services required by the pipeline tools. */
-export const inject = ['pipelines', 'tools']
+export const name = 'sop-tools'
+/** Services required by the SOP tools. */
+export const inject = ['sops', 'tools']
 
 /** The tool plugin takes no configuration. */
 export type Config = Record<never, never>
@@ -44,7 +44,7 @@ function jsonOutput<const S extends ValueSchemaSpec>(schema: S): {
 /**
  * Widen a plugin-built view to the lossless JSON an output schema promises.
  * The views hold no non-JSON values, so the round trip is lossless.
- * @param value - view built by the pipeline service.
+ * @param value - view built by the SOP service.
  * @returns the same data as `JsonValue`.
  */
 function asJson(value: unknown): JsonValue {
@@ -125,7 +125,7 @@ function checksOf(checks: readonly CheckArgs[] | undefined): CheckSpec[] | undef
 function taskOf(task: {
   id: string
   do?: string | undefined
-  sub_pipeline?: { template_id: string; version?: number | undefined } | undefined
+  sub_sop?: { template_id: string; version?: number | undefined } | undefined
   depends_on?: string[] | undefined
   agent?: string | undefined
   model?: string | undefined
@@ -148,10 +148,10 @@ function taskOf(task: {
   return {
     id: task.id,
     ...task.do === undefined ? {} : { do: task.do },
-    ...task.sub_pipeline === undefined ? {} : {
-      subPipeline: {
-        templateId: task.sub_pipeline.template_id,
-        ...task.sub_pipeline.version === undefined ? {} : { version: task.sub_pipeline.version },
+    ...task.sub_sop === undefined ? {} : {
+      subSop: {
+        templateId: task.sub_sop.template_id,
+        ...task.sub_sop.version === undefined ? {} : { version: task.sub_sop.version },
       },
     },
     ...task.depends_on === undefined ? {} : { depends_on: task.depends_on },
@@ -248,9 +248,9 @@ const TASK_ITEM_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    id: { type: 'string', required: true, description: 'Unique task id within the template. A sub_pipeline task\'s id also names its instance, so its expanded tasks appear as `<id>.<task>`.' },
-    do: { type: 'string', description: 'Work the child agent must perform, stated as an instruction. Declare it unless the task is a sub_pipeline reference.' },
-    sub_pipeline: {
+    id: { type: 'string', required: true, description: 'Unique task id within the template. A sub_sop task\'s id also names its instance, so its expanded tasks appear as `<id>.<task>`.' },
+    do: { type: 'string', description: 'Work the child agent must perform, stated as an instruction. Declare it unless the task is a sub_sop reference.' },
+    sub_sop: {
       type: 'object',
       additionalProperties: false,
       properties: {
@@ -272,7 +272,7 @@ const TASK_ITEM_SCHEMA = {
     // than a constraint the tool layer would have to re-implement anyway.
     owner: { type: 'string', description: 'Who is accountable for this node, in your own words: a person, a role, a team. Free text, at most 30 characters; the host stores it verbatim and never interprets it.' },
     human: { type: 'boolean', description: 'Open a human gate after this task: the task still runs, but its dependents wait until a person approves the output or sends the work back to an earlier task with a reason. Use it where a person must review before the next step spends money (a design review, a plan approval, a draft sign-off).' },
-    checks: { type: 'array', items: CHECK_SCHEMA, description: 'Verifiers this node runs in parallel instead of a `do`. All must pass before dependents start; a failure returns work to the target its cause declares. The verdicts are never given to downstream tasks, and a check node cannot also set `human`, `output`, or `sub_pipeline`. Add one only where a model has actually missed a node, or where a wrong artifact would otherwise surface much later.' },
+    checks: { type: 'array', items: CHECK_SCHEMA, description: 'Verifiers this node runs in parallel instead of a `do`. All must pass before dependents start; a failure returns work to the target its cause declares. The verdicts are never given to downstream tasks, and a check node cannot also set `human`, `output`, or `sub_sop`. Add one only where a model has actually missed a node, or where a wrong artifact would otherwise surface much later.' },
     max_returns: { type: 'integer', description: 'Check nodes: how many times this node may send work back automatically before a person must decide. Default 2; the host caps it.' },
   },
 } as const
@@ -292,25 +292,25 @@ const DEFAULTS_SCHEMA = {
 } as const
 
 /**
- * Register the pipeline template and run tools.
- * @param ctx - context carrying the pipeline service and the tool registry.
+ * Register the SOP template and run tools.
+ * @param ctx - context carrying the SOP service and the tool registry.
  */
 export function apply(ctx: Context): void {
   ctx.tools.register(defineTool({
-    name: 'pipeline_template',
+    name: 'sop_template',
     description: [
-      'Author, list, or read durable DAG pipeline templates. Use this when the user asks for a multi-step workflow that should run as separate agents, or asks to see or revise a saved one.',
-      'A template is a named task graph; each task runs in its own new Session and may depend on earlier tasks. A task is either a `do` instruction or a `sub_pipeline` reference to another template version. A reference is expanded when a run starts: the referenced tasks join the same graph under `<reference id>.<task id>` ids, the reference node itself never executes, and the run stays one flat pipeline — same retry, gates, timeouts, and resume as a hand-written graph. A reference cannot set retry/human/owner/output/agent/model; declare those on the referenced template\'s tasks. Prefer a reference when the same sequence is reused by more than one template; prefer copying the steps when the sequence is one-off.',
+      'Author, list, or read durable DAG sop templates. Use this when the user asks for a multi-step sop that should run as separate agents, or asks to see or revise a saved one.',
+      'A template is a named task graph; each task runs in its own new Session and may depend on earlier tasks. A task is either a `do` instruction or a `sub_sop` reference to another template version. A reference is expanded when a run starts: the referenced tasks join the same graph under `<reference id>.<task id>` ids, the reference node itself never executes, and the run stays one flat sop — same retry, gates, timeouts, and resume as a hand-written graph. A reference cannot set retry/human/owner/output/agent/model; declare those on the referenced template\'s tasks. Prefer a reference when the same sequence is reused by more than one template; prefer copying the steps when the sequence is one-off.',
       'A task\'s `do` must be self-contained: its child Session sees only `do`, the run `params`, and its upstream tasks\' outputs, never this conversation. A spliced template shares the run\'s `params`; its first tasks additionally receive the outputs of the reference\'s `depends_on` under `input.entry` (a string for one dependency, an object keyed by their task names for several), plus the usual `input.upstream`. If two assemblies must receive different inputs, give them different upstream tasks or run them as separate runs — a reference takes no arguments.',
-      'A template is also one scenario\'s SOP — a standing sequence reused every time that scenario comes up ("write the weekly digest", "review a batch of contracts"), not a one-off script. Distinguish three kinds of change before acting: a new INPUT (another topic, article, or batch) is pipeline_run\'s `params`, so the template is untouched; a changed SOP (another step, a different dependency, a rewritten instruction, new defaults) is the NEXT VERSION of the same template, so pass the original template_id; only a different SCENARIO (a different goal and artifact) deserves a new template, which is create without a template_id.',
+      'A template is also one scenario\'s SOP — a standing sequence reused every time that scenario comes up ("write the weekly digest", "review a batch of contracts"), not a one-off script. Distinguish three kinds of change before acting: a new INPUT (another topic, article, or batch) is sop_run\'s `params`, so the template is untouched; a changed SOP (another step, a different dependency, a rewritten instruction, new defaults) is the NEXT VERSION of the same template, so pass the original template_id; only a different SCENARIO (a different goal and artifact) deserves a new template, which is create without a template_id.',
       'AUTHORING IS TWO STEPS. First call action "preview" with the full draft: it validates structure, the graph, and whether this host can run every task, and returns `violations` (problems that block a create), `warnings` (notes worth showing), and a rendered `markdown` summary. Nothing is written. Fix every violation and preview again; repeat as many times as needed, and ask the user about anything still ambiguous with ask_user_question rather than guessing — a task\'s `do` is the only thing its child will ever see, so a vague instruction cannot be repaired later.',
       'When preview answers with no violations, call action "create" with the SAME arguments. The create shows the rendered draft to the user as a blocking confirmation and only writes once they approve; choosing to keep editing returns their feedback as an error, so revise and preview again. Never call create before a preview of those exact arguments came back clean, and never call create twice for the same draft.',
-      'create without template_id starts a new template. create with template_id appends a new version and leaves earlier versions intact. Templates persist across sessions; prefer appending a version over creating a duplicate template when revising a pipeline.',
-      'Example round: preview { "action": "preview", "name": "tech-article", "tasks": [ { "id": "research", "do": "Research the topic and list findings", "output": "notes" }, { "id": "draft", "do": "Write 800 words from the notes", "depends_on": ["research"], "output": "draft" }, { "id": "check", "sub_pipeline": { "template_id": "fact-check" }, "depends_on": ["draft"] } ] } → then create with the same name and tasks.',
+      'create without template_id starts a new template. create with template_id appends a new version and leaves earlier versions intact. Templates persist across sessions; prefer appending a version over creating a duplicate template when revising a sop.',
+      'Example round: preview { "action": "preview", "name": "tech-article", "tasks": [ { "id": "research", "do": "Research the topic and list findings", "output": "notes" }, { "id": "draft", "do": "Write 800 words from the notes", "depends_on": ["research"], "output": "draft" }, { "id": "check", "sub_sop": { "template_id": "fact-check" }, "depends_on": ["draft"] } ] } → then create with the same name and tasks.',
       'Each task runs in its own new Session, so it can pick its own model: set `defaults` once for the whole template (provider, model, reasoning_effort, max_tokens, agent_preset) and let a task override any of them. Resolution order is plugin default → template defaults → task. A run may override the provider for every task.',
       'RETRY IS OPT-IN. `retry` (on a task, or on `defaults` for every task) takes `max_attempts`, `backoff_ms`, and `max_backoff_ms`. Omitted means one attempt — the default, and the right answer unless the user asked for a resilient step. A retried attempt runs in a FRESH Session, so a retry cannot build on what the failed attempt did; if a node must recover work in place, split it into two tasks instead. This host caps whatever you author, so a large number here is a request, not a promise.',
-      'CHECK NODES ARE OPTIONAL AND PROBLEM-DRIVEN. A task may declare `checks` instead of `do`: a group of verifiers (a `model` check in its own fresh Session, or a `script` check that runs a command) that judges the artifacts named by `depends_on`. Add one only where a model has actually missed a node, or where a wrong artifact would otherwise surface much later — every check costs a model call or a command. All checks must pass before the node\'s dependents start; a rejection sends work back to the node its declared `cause` names, in a new round. The model checker only classifies into the causes you declared; it never names a node. A check node cannot set `human`, `output`, or `sub_pipeline`. The verdicts are never given to downstream tasks: a consumer that depends on a check buys ordering only, so it must list the artifacts it reads in `depends_on` as well.',
-      'List before creating when the user may already have a suitable template: when the user asks for a workflow in a scenario the catalog already covers, run that template with new params instead of building a near-duplicate.',
+      'CHECK NODES ARE OPTIONAL AND PROBLEM-DRIVEN. A task may declare `checks` instead of `do`: a group of verifiers (a `model` check in its own fresh Session, or a `script` check that runs a command) that judges the artifacts named by `depends_on`. Add one only where a model has actually missed a node, or where a wrong artifact would otherwise surface much later — every check costs a model call or a command. All checks must pass before the node\'s dependents start; a rejection sends work back to the node its declared `cause` names, in a new round. The model checker only classifies into the causes you declared; it never names a node. A check node cannot set `human`, `output`, or `sub_sop`. The verdicts are never given to downstream tasks: a consumer that depends on a check buys ordering only, so it must list the artifacts it reads in `depends_on` as well.',
+      'List before creating when the user may already have a suitable template: when the user asks for a sop in a scenario the catalog already covers, run that template with new params instead of building a near-duplicate.',
       'The catalog is filterable: action "list" takes `query` (matches name, description, or id) and `include_archived`. Archiving is how a template is retired — nothing is deleted, because a recorded run names its template; an archived template keeps its versions, refuses new runs, and comes back with action "unarchive". "archive" needs the template_id and blocks on a confirmation; "unarchive" needs only the id, because restoring access is never the risky direction.',
       'To change a template\'s name or description, use action "update" with template_id plus the fields to change; it keeps the id, so runs stay linked. The task graph is immutable per version — to change it, preview and create again with the same template_id to append a version. That append IS how an SOP is adjusted; it is not the same act as creating a new template.',
     ].join(' '),
@@ -333,7 +333,7 @@ export function apply(ctx: Context): void {
     async execute(args, exec) {
       if (args.action === 'list') {
         return asJson({
-          templates: ctx.pipelines.listTemplates({
+          templates: ctx.sops.listTemplates({
             ...args.query === undefined ? {} : { query: args.query },
             ...args.include_archived === undefined ? {} : { includeArchived: args.include_archived },
           }),
@@ -341,7 +341,7 @@ export function apply(ctx: Context): void {
       }
       if (args.action === 'get') {
         if (args.template_id === undefined) throw new ToolArgsError(['template_id is required for action "get"'])
-        return asJson({ template: ctx.pipelines.getTemplate(args.template_id) })
+        return asJson({ template: ctx.sops.getTemplate(args.template_id) })
       }
       if (args.action === 'update') {
         if (args.template_id === undefined) throw new ToolArgsError(['template_id is required for action "update"'])
@@ -349,7 +349,7 @@ export function apply(ctx: Context): void {
           throw new ToolArgsError(['update needs name or description; the task graph changes by appending a version, not by update'])
         }
         return asJson({
-          template: await ctx.pipelines.updateTemplate(args.template_id, {
+          template: await ctx.sops.updateTemplate(args.template_id, {
             ...args.name === undefined ? {} : { name: args.name },
             // An explicit empty string clears the description; omitting it leaves it.
             ...args.description === undefined ? {} : { description: args.description.trim() === '' ? undefined : args.description },
@@ -359,11 +359,11 @@ export function apply(ctx: Context): void {
       if (args.action === 'unarchive') {
         if (args.template_id === undefined) throw new ToolArgsError(['template_id is required for action "unarchive"'])
         // Restoring capability is never the risky direction, so it asks nobody.
-        return asJson({ template: await ctx.pipelines.unarchiveTemplate(args.template_id) })
+        return asJson({ template: await ctx.sops.unarchiveTemplate(args.template_id) })
       }
       if (args.action === 'archive') {
         if (args.template_id === undefined) throw new ToolArgsError(['template_id is required for action "archive"'])
-        return asJson({ template: await archiveWithReview(ctx, args.template_id, callingAgent(exec.agent, 'pipeline_template'), exec.signal) })
+        return asJson({ template: await archiveWithReview(ctx, args.template_id, callingAgent(exec.agent, 'sop_template'), exec.signal) })
       }
       const verb = args.action
       if (args.name === undefined || args.tasks === undefined) {
@@ -377,42 +377,42 @@ export function apply(ctx: Context): void {
         tasks: args.tasks.map(taskOf),
         ...defaults === undefined ? {} : { defaults },
       }
-      if (args.action === 'preview') return asJson({ preview: ctx.pipelines.inspectTemplate(input) })
+      if (args.action === 'preview') return asJson({ preview: ctx.sops.inspectTemplate(input) })
 
       // Only a clean preview may be created. Re-inspecting here rather than
       // trusting the model's earlier call keeps the check honest: the draft that
       // is committed is exactly the draft that was validated.
-      const inspection = ctx.pipelines.inspectTemplate(input)
+      const inspection = ctx.sops.inspectTemplate(input)
       if (inspection.violations.length > 0) {
-        throw new PipelineError(inspection.violations.join('; '), 'PIPELINE_TEMPLATE_INVALID', { violations: inspection.violations })
+        throw new SopError(inspection.violations.join('; '), 'SOP_TEMPLATE_INVALID', { violations: inspection.violations })
       }
-      const caller = callingAgent(exec.agent, 'pipeline_template')
+      const caller = callingAgent(exec.agent, 'sop_template')
       // Stage the draft before asking, so the browser can draw the same graph the
       // confirmation card describes; the create's own settlement clears it.
       const sessionId = caller.session.id
       const staged = inspection.draft === undefined || inspection.target === undefined
         ? undefined
-        : ctx.pipelines.stagePreview(sessionId, inspection.draft, inspection.target)
+        : ctx.sops.stagePreview(sessionId, inspection.draft, inspection.target)
       let outcome: Awaited<ReturnType<typeof reviewDraft>>
       try {
         outcome = await reviewDraft(ctx.get('userQuestions') as UserQuestions | undefined, 'create', {
           markdown: inspection.markdown,
           name: input.name,
           target: staged === undefined
-            ? 'a new pipeline template'
+            ? 'a new sop template'
             : staged.target.templateId === undefined
-              ? 'a new pipeline template'
-              : `version ${String(staged.target.version)} of pipeline template`,
+              ? 'a new sop template'
+              : `version ${String(staged.target.version)} of sop template`,
           agent: caller,
           signal: exec.signal,
         })
       } finally {
         // The review is over either way; a stale draft would be drawn as if a
         // later confirmation were showing it.
-        ctx.pipelines.clearPreview(sessionId)
+        ctx.sops.clearPreview(sessionId)
       }
       if (!outcome.approved) throw declinedError(outcome.feedback)
-      const created = await ctx.pipelines.createTemplate(input)
+      const created = await ctx.sops.createTemplate(input)
       return asJson({
         template: created,
         ...inspection.warnings.length === 0 ? {} : { warnings: inspection.warnings },
@@ -421,12 +421,12 @@ export function apply(ctx: Context): void {
   }))
 
   ctx.tools.register(defineTool({
-    name: 'pipeline_run',
+    name: 'sop_run',
     description: [
-      'Start, inspect, list, resume, abort, or delete pipeline runs of a template created by pipeline_template. A run started from a template that references another one executes the EXPANDED graph: its tasks are the referenced templates\' tasks under qualified ids such as `check.extract`, and the run view lists each spliced version under `instances`. Use those qualified ids when settling a gate. The reference node does not appear.',
+      'Start, inspect, list, resume, abort, or delete sop runs of a template created by sop_template. A run started from a template that references another one executes the EXPANDED graph: its tasks are the referenced templates\' tasks under qualified ids such as `check.extract`, and the run view lists each spliced version under `instances`. Use those qualified ids when settling a gate. The reference node does not appear.',
       'start returns immediately with the run id; the tasks keep executing in the background.',
       'Poll with action "get" until status is succeeded, failed, aborted, or interrupted, then read each task output from the same result. There is no completion notification, so report progress to the user between polls instead of waiting silently.',
-      'Example: pipeline_run { "action": "start", "template_id": "tech-article", "params": { "topic": "cooling" } }, then pipeline_run { "action": "get", "run_id": "<run id>" } until it settles.',
+      'Example: sop_run { "action": "start", "template_id": "tech-article", "params": { "topic": "cooling" } }, then sop_run { "action": "get", "run_id": "<run id>" } until it settles.',
       'A task that failed may already have been retried: read each task\'s `attempts` and its `failure.kind`. "LOOP" means its retry budget is spent; "HARD" with a runtime message means this host cannot run it and another attempt will not help.',
       'When a run stopped with unfinished tasks (failed, aborted, or interrupted), use action "resume": it starts a NEW run that keeps every finished task\'s output and re-executes only the rest. The old run is left as it was, and the new one names it in `resumedFrom`. A resume needs the same template version and the same `params`; a succeeded run is not resumable — start it again instead. Nothing resumes automatically after a restart, so deciding to spend the money again is yours.',
       'HUMAN GATES. A template may mark a task `human: true`. That task still runs; when it finishes the run stops at a gate and status becomes "awaiting_human" — not failed, not finished. Its dependents have not started.\n\nThe gate is normally settled by a card in the conversation, opened by the scheduler itself. `gates[].presented: true` means that card is already in front of the user: report the situation and STOP — do not ask the same question again, and do not approve or rework. Asking again replaces the card the user is answering and loses your answer.\n\nOnly when no card could be shown (no client, no user-questions service, the person dismissed it) is the decision yours to relay: ask the user in your own words, then pass their answer with action "approve" (task_id + nothing else) or "rework" (task_id + target + feedback). A rework resets `target` and every task downstream of it into a new round, and the rerun receives the user\'s reason; it does not spend a retry. Reads `gates[].targets` for the tasks that can be sent back to, and `tasks[].round` for how many rounds a task has run. NEVER approve or rework on your own judgement: ask the user, then pass on their answer.',
@@ -443,19 +443,19 @@ export function apply(ctx: Context): void {
       template_id: { type: 'string', description: 'Template to run, required for start.' },
       template_version: { type: 'integer', description: 'Template version to run; defaults to the current version.' },
       params: { type: 'json', description: 'Run parameters passed to every task as input.params. On a resume it must match the run being continued.' },
-      agent: { type: 'string', description: 'Subagent provider for tasks without their own agent; omit to use the pipeline default.' },
+      agent: { type: 'string', description: 'Subagent provider for tasks without their own agent; omit to use the sop default.' },
     },
     output: jsonOutput({ type: 'json' }),
     async execute(args, exec) {
-      const caller = callingAgent(exec.agent, 'pipeline_run')
-      if (args.action === 'list') return asJson({ runs: ctx.pipelines.listRuns(caller) })
+      const caller = callingAgent(exec.agent, 'sop_run')
+      if (args.action === 'list') return asJson({ runs: ctx.sops.listRuns(caller) })
       if (args.action === 'start') {
         if (args.template_id === undefined) throw new ToolArgsError(['template_id is required for action "start"'])
         if (args.template_version !== undefined && (!Number.isSafeInteger(args.template_version) || args.template_version < 1)) {
           throw new ToolArgsError(['template_version must be a positive integer'])
         }
         return asJson({
-          run: await ctx.pipelines.startRun(caller, {
+          run: await ctx.sops.startRun(caller, {
             templateId: args.template_id,
             ...args.template_version === undefined ? {} : { templateVersion: args.template_version },
             ...args.params === undefined ? {} : { params: args.params },
@@ -466,7 +466,7 @@ export function apply(ctx: Context): void {
       if (args.run_id === undefined) throw new ToolArgsError([`run_id is required for action "${args.action}"`])
       if (args.action === 'resume') {
         return asJson({
-          run: await ctx.pipelines.resumeRun(caller, {
+          run: await ctx.sops.resumeRun(caller, {
             runId: args.run_id,
             ...args.params === undefined ? {} : { params: args.params },
             ...args.agent === undefined ? {} : { agent: args.agent },
@@ -475,7 +475,7 @@ export function apply(ctx: Context): void {
       }
       if (args.action === 'approve') {
         return asJson({
-          run: await ctx.pipelines.approveGate(caller, {
+          run: await ctx.sops.approveGate(caller, {
             runId: args.run_id,
             ...args.task_id === undefined ? {} : { taskId: args.task_id },
           }),
@@ -483,7 +483,7 @@ export function apply(ctx: Context): void {
       }
       if (args.action === 'rework') {
         return asJson({
-          run: await ctx.pipelines.reworkTask(caller, {
+          run: await ctx.sops.reworkTask(caller, {
             runId: args.run_id,
             ...args.task_id === undefined ? {} : { taskId: args.task_id },
             ...args.target === undefined ? {} : { target: args.target },
@@ -492,14 +492,14 @@ export function apply(ctx: Context): void {
         })
       }
       if (args.action === 'delete') {
-        const result = await ctx.pipelines.deleteRun(caller, args.run_id)
+        const result = await ctx.sops.deleteRun(caller, args.run_id)
         return asJson({ deleted: args.run_id, archived: result.archived })
       }
       if (args.action === 'abort') {
-        await ctx.pipelines.abortRun(caller, args.run_id)
-        return asJson({ run: ctx.pipelines.getRun(caller, args.run_id) })
+        await ctx.sops.abortRun(caller, args.run_id)
+        return asJson({ run: ctx.sops.getRun(caller, args.run_id) })
       }
-      return asJson({ run: ctx.pipelines.getRun(caller, args.run_id) })
+      return asJson({ run: ctx.sops.getRun(caller, args.run_id) })
     },
   }))
 
@@ -508,12 +508,12 @@ export function apply(ctx: Context): void {
  *
  * Archiving is reversible, but it silently stops every new run of a template
  * other Sessions may depend on, so it is not something the model decides alone.
- * @param ctx - context carrying the pipeline service and the user-questions seam.
+ * @param ctx - context carrying the SOP service and the user-questions seam.
  * @param templateId - the template to archive.
  * @param caller - the live root Agent the review belongs to.
  * @param signal - the call's cancellation.
  * @returns the archived template.
- * @throws {@link PipelineError} when the review is unavailable or refused.
+ * @throws {@link SopError} when the review is unavailable or refused.
  */
 async function archiveWithReview(
   ctx: Context,
@@ -521,23 +521,23 @@ async function archiveWithReview(
   caller: Agent,
   signal: AbortSignal | undefined,
 ): Promise<import('./types.ts').TemplateView> {
-  const template = ctx.pipelines.getTemplate(templateId)
+  const template = ctx.sops.getTemplate(templateId)
   if (template.archived === true) {
-    throw new PipelineError(
-      `pipeline template "${templateId}" is already archived; nothing to do`,
-      'PIPELINE_TEMPLATE_INVALID',
+    throw new SopError(
+      `sop template "${templateId}" is already archived; nothing to do`,
+      'SOP_TEMPLATE_INVALID',
       { violations: [`template_id: "${templateId}" is already archived`] },
     )
   }
   const outcome = await reviewDraft(ctx.get('userQuestions') as UserQuestions | undefined, 'archive', {
     markdown: renderArchiveMarkdown(template),
     name: template.name,
-    target: 'pipeline template',
+    target: 'sop template',
     agent: caller,
     ...signal === undefined ? {} : { signal },
   })
   if (!outcome.approved) throw declinedError(outcome.feedback)
-  return ctx.pipelines.archiveTemplate(templateId)
+  return ctx.sops.archiveTemplate(templateId)
 }
 
 /**
@@ -547,14 +547,14 @@ async function archiveWithReview(
  */
 function renderArchiveMarkdown(template: import('./types.ts').TemplateView): string {
   const lines = [
-    `# Archive pipeline “${template.name}”`,
+    `# Archive sop “${template.name}”`,
     `Retires template \`${template.id}\` (${String(template.versions.length)} version${template.versions.length === 1 ? '' : 's'}, currently v${String(template.currentVersion)}).`,
     '',
     '**Nothing is deleted.** Every version and every past run stays readable.',
     '',
     'While archived:',
     '- new runs are refused until it is unarchived;',
-    '- it is hidden from `pipeline_template` action "list" unless `include_archived` is set;',
+    '- it is hidden from `sop_template` action "list" unless `include_archived` is set;',
     '- appending a version with `create` is refused too — unarchive first.',
   ]
   return lines.join('\n')

@@ -24,17 +24,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DagGraph } from '../src/client/DagGraph.tsx'
 import type { DagGraphTask } from '../src/client/DagGraph.tsx'
-import { PipelinePanel } from '../src/client/PipelinePanel.tsx'
-import { PipelineButton } from '../src/client/PipelineButton.tsx'
+import { SopPanel } from '../src/client/SopPanel.tsx'
+import { SopButton } from '../src/client/SopButton.tsx'
 import { previewTasks, readPreview } from '../src/client/PreviewPanel.tsx'
 import { ReviewAction } from '../src/client/ReviewAction.tsx'
 import { en } from '../src/client/locales.ts'
-import type { PipelineKey } from '../src/client/locales.ts'
+import type { SopKey } from '../src/client/locales.ts'
 import { fill } from '../src/client/locales.ts'
 import { TaskView } from '../src/client/TaskView.tsx'
-import type { IndexedRunView, PipelineView } from '../src/client/wire.ts'
+import type { IndexedRunView, SopView } from '../src/client/wire.ts'
 
-const t = (key: PipelineKey) => en[key]
+const t = (key: SopKey) => en[key]
 
 const task = (overrides: Partial<DagGraphTask> = {}): DagGraphTask => ({
   id: 'research',
@@ -44,7 +44,7 @@ const task = (overrides: Partial<DagGraphTask> = {}): DagGraphTask => ({
   ...overrides,
 })
 
-const runView = (overrides: Partial<PipelineView['runs'][number]> = {}): PipelineView => ({
+const runView = (overrides: Partial<SopView['runs'][number]> = {}): SopView => ({
   runs: [{
     runId: 'run-1',
     templateId: 'tpl-1',
@@ -70,8 +70,8 @@ describe('DagGraph', () => {
         t={t}
       />,
     )
-    expect(markup.match(/class="dsh-pipeline-dagNode"/g)).toHaveLength(2)
-    expect(markup.match(/class="dsh-pipeline-dagEdge"/g)).toHaveLength(1)
+    expect(markup.match(/class="dsh-sop-dagNode"/g)).toHaveLength(2)
+    expect(markup.match(/class="dsh-sop-dagEdge"/g)).toHaveLength(1)
     expect(markup).toContain('Research')
     expect(markup).toContain('Draft')
   })
@@ -98,7 +98,7 @@ describe('DagGraph', () => {
   it('shows the empty notice instead of an empty canvas', () => {
     const markup = renderToStaticMarkup(<DagGraph tasks={[]} t={t} />)
     expect(markup).toContain(en['dag.empty'])
-    expect(markup).not.toContain('dsh-pipeline-dagNode"')
+    expect(markup).not.toContain('dsh-sop-dagNode"')
   })
 
   it('frames a spliced instance and labels it with the reference path', () => {
@@ -112,7 +112,7 @@ describe('DagGraph', () => {
         t={t}
       />,
     )
-    expect(markup).toContain('dsh-pipeline-dagGroup')
+    expect(markup).toContain('dsh-sop-dagGroup')
     expect(markup).toContain('check → fact-check · v1')
   })
 
@@ -124,19 +124,19 @@ describe('DagGraph', () => {
   })
 })
 
-describe('PipelinePanel', () => {
+describe('SopPanel', () => {
   const openAside = vi.fn()
   const panel = (view: unknown) => renderToStaticMarkup(
-    <PipelinePanel useProjection={() => view} t={t} sessionId="session-own" openAside={openAside} />,
+    <SopPanel useProjection={() => view} t={t} sessionId="session-own" openAside={openAside} />,
   )
 
   it('draws each run as a DAG with its task rows', () => {
     const markup = panel(runView())
     expect(markup).toContain('tpl-1')
     expect(markup).toContain(en['run.status.running'])
-    expect(markup.match(/dsh-pipeline-task"/g)).toHaveLength(2)
+    expect(markup.match(/dsh-sop-task"/g)).toHaveLength(2)
     // The newest run starts expanded, so its graph is drawn.
-    expect(markup).toContain('dsh-pipeline-dagNode')
+    expect(markup).toContain('dsh-sop-dagNode')
   })
 
   it('keeps the empty state when the Session has no run', () => {
@@ -189,9 +189,9 @@ describe('PipelinePanel', () => {
   })
 })
 
-describe('PipelineButton', () => {
+describe('SopButton', () => {
   const button = (view: unknown, openCatalog?: () => void) => renderToStaticMarkup(
-    <PipelineButton useProjection={() => view} t={t} openPanel={() => undefined} openCatalog={openCatalog} />,
+    <SopButton useProjection={() => view} t={t} openPanel={() => undefined} openCatalog={openCatalog} />,
   )
 
   it('stays hidden for a Session with no run', () => {
@@ -246,13 +246,13 @@ describe('readPreview', () => {
           name: 'article',
           tasks: [
             { id: 'draft', do: 'Write' },
-            { id: 'check', subPipeline: { templateId: 'fact-check', version: 2 }, depends_on: ['draft'] },
+            { id: 'check', subSop: { templateId: 'fact-check', version: 2 }, depends_on: ['draft'] },
           ],
         },
         target: { version: 1 },
       },
     })
-    expect(preview?.draft.tasks[1]?.subPipeline).toEqual({ templateId: 'fact-check', version: 2 })
+    expect(preview?.draft.tasks[1]?.subSop).toEqual({ templateId: 'fact-check', version: 2 })
     expect(preview?.draft.tasks[1]?.do).toBeUndefined()
     expect(previewTasks(preview as NonNullable<typeof preview>)[1]?.subtitle).toContain('fact-check')
   })
@@ -363,10 +363,10 @@ describe('ReviewAction', () => {
     <ReviewAction review={{ id, question: 'Create it?', plan: '# x' }} requestKey="k1" openPreview={() => undefined} t={t} />,
   )
 
-  it('opens the graph for the pipeline review', () => {
-    const markup = action('pipeline-template-review')
+  it('opens the graph for the sop review', () => {
+    const markup = action('sop-template-review')
     expect(markup).toContain(en['preview.openGraph'])
-    expect(markup).toContain('data-pipeline-review="k1"')
+    expect(markup).toContain('data-sop-review="k1"')
   })
 
   it('stays out of another domain’s review', () => {

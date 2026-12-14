@@ -1,14 +1,14 @@
 /**
  * The template configuration view: what the template *is*, as an artifact.
  *
- * A pipeline's configuration is data — a versioned task graph with runtime
+ * A SOP's configuration is data — a versioned task graph with runtime
  * defaults — so the page shows it the way an operator reads a config file: the
- * raw JSON (copyable, the same shape `pipeline_template` accepts) next to the
+ * raw JSON (copyable, the same shape `sop_template` accepts) next to the
  * effective per-node configuration after all layers resolve.
  *
  * The raw view is the authored source of truth; the resolved table answers the
  * question the raw view cannot: "what model will this node actually run on?"
- * @module dsh-pipeline/client/ConfigView
+ * @module dsh-sop/client/ConfigView
  */
 
 import { useMemo, useState } from 'react'
@@ -161,34 +161,34 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
   }
 
   return (
-    <div className="dsh-pipeline-config">
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('config.rawTitle')}</h2>
-          <p className="dsh-pipeline-sectionHint">{t('config.rawHint')}</p>
-          <button type="button" className="dsh-pipeline-refresh" onClick={copy}>
+    <div className="dsh-sop-config">
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('config.rawTitle')}</h2>
+          <p className="dsh-sop-sectionHint">{t('config.rawHint')}</p>
+          <button type="button" className="dsh-sop-refresh" onClick={copy}>
             {copied ? t('config.copied') : t('config.copy')}
           </button>
         </header>
-        <figure className="dsh-pipeline-figure">
-          <figcaption className="dsh-pipeline-figureHead">
-            <span className="dsh-pipeline-mono">{template.id}</span>
+        <figure className="dsh-sop-figure">
+          <figcaption className="dsh-sop-figureHead">
+            <span className="dsh-sop-mono">{template.id}</span>
             <span>{fill(t('templates.version'), { version: version?.version ?? template.currentVersion })}</span>
           </figcaption>
-          <pre className="dsh-pipeline-pre dsh-pipeline-configRaw">{raw}</pre>
+          <pre className="dsh-sop-pre dsh-sop-configRaw">{raw}</pre>
         </figure>
       </section>
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('config.resolvedTitle')}</h2>
-          <p className="dsh-pipeline-sectionHint">{t('config.resolvedHint')}</p>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('config.resolvedTitle')}</h2>
+          <p className="dsh-sop-sectionHint">{t('config.resolvedHint')}</p>
         </header>
         {nodes.length === 0
-          ? <p className="dsh-pipeline-pageNote">{t('config.noTasks')}</p>
+          ? <p className="dsh-sop-pageNote">{t('config.noTasks')}</p>
           : (
-            <div className="dsh-pipeline-tableWrap">
-              <table className="dsh-pipeline-table">
+            <div className="dsh-sop-tableWrap">
+              <table className="dsh-sop-table">
                 <thead>
                   <tr>
                     <th scope="col">ID</th>
@@ -198,31 +198,31 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
                 <tbody>
                   {nodes.map(({ task, resolved }) => (
                     <tr key={task.id}>
-                      <td className="dsh-pipeline-mono" data-label="ID">{task.id}</td>
-                      {task.subPipeline === undefined
+                      <td className="dsh-sop-mono" data-label="ID">{task.id}</td>
+                      {task.subSop === undefined
                         ? FIELDS.map(field => {
                           const entry = resolved[field]
                           return (
                             <td key={field} data-label={FIELD_LABEL[field]}>
                               {entry === undefined
-                                ? <span className="dsh-pipeline-configUnset">∅</span>
+                                ? <span className="dsh-sop-configUnset">∅</span>
                                 : (
-                                  <span className="dsh-pipeline-configValue" data-layer={entry.layer}>
-                                    <span className="dsh-pipeline-mono">{String(entry.value)}</span>
-                                    <span className="dsh-pipeline-configLayer">{t(`config.layer.${entry.layer}`)}</span>
+                                  <span className="dsh-sop-configValue" data-layer={entry.layer}>
+                                    <span className="dsh-sop-mono">{String(entry.value)}</span>
+                                    <span className="dsh-sop-configLayer">{t(`config.layer.${entry.layer}`)}</span>
                                   </span>
                                 )}
                             </td>
                           )
                         })
                         : (
-                          <td colSpan={FIELDS.length} data-label={t('task.subPipeline')}>
-                            <span className="dsh-pipeline-configUnset">
-                              {t('task.subPipeline')}: <span className="dsh-pipeline-mono">{task.subPipeline.templateId}</span>
+                          <td colSpan={FIELDS.length} data-label={t('task.subSop')}>
+                            <span className="dsh-sop-configUnset">
+                              {t('task.subSop')}: <span className="dsh-sop-mono">{task.subSop.templateId}</span>
                               {' '}
-                              {task.subPipeline.version === undefined
-                                ? t('task.subPipelineCurrent')
-                                : fill(t('task.subPipelineVersion'), { version: task.subPipeline.version })}
+                              {task.subSop.version === undefined
+                                ? t('task.subSopCurrent')
+                                : fill(t('task.subSopVersion'), { version: task.subSop.version })}
                             </span>
                           </td>
                         )}
@@ -234,39 +234,39 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
           )}
       </section>
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('config.retryTitle')}</h2>
-          <p className="dsh-pipeline-sectionHint">{t('config.retryHint')}</p>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('config.retryTitle')}</h2>
+          <p className="dsh-sop-sectionHint">{t('config.retryHint')}</p>
         </header>
-        <ul className="dsh-pipeline-configLayers dsh-pipeline-retryList">
-          {nodes.filter(({ task }) => task.subPipeline === undefined).map(({ task }) => {
+        <ul className="dsh-sop-configLayers dsh-sop-retryList">
+          {nodes.filter(({ task }) => task.subSop === undefined).map(({ task }) => {
             const retry = resolveNodeRetry(task, version?.defaults)
             const attempts = retry.maxAttempts
             const backoff = retry.backoffMs
             return (
-              <li key={task.id} className="dsh-pipeline-mono">
+              <li key={task.id} className="dsh-sop-mono">
                 {task.id}: {attempts === undefined
                   ? t('config.retryNone')
                   : fill(t('config.retrySummary'), {
                     n: attempts.value,
                     backoff: `${String(backoff?.value ?? 0)}ms`,
                   })}
-                {attempts === undefined ? null : <span className="dsh-pipeline-configLayer"> {fill(t('config.retryLayer'), { layer: t(`config.layer.${attempts.layer}`) })}</span>}
+                {attempts === undefined ? null : <span className="dsh-sop-configLayer"> {fill(t('config.retryLayer'), { layer: t(`config.layer.${attempts.layer}`) })}</span>}
               </li>
             )
           })}
         </ul>
-        <p className="dsh-pipeline-pageFoot">
+        <p className="dsh-sop-pageFoot">
           {fill(t('config.retryCeiling'), { n: maxTaskAttempts, backoff: `${String(maxRetryBackoffMs)}ms` })}
         </p>
       </section>
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('config.layersTitle')}</h2>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('config.layersTitle')}</h2>
         </header>
-        <ol className="dsh-pipeline-configLayers dsh-pipeline-layerList">
+        <ol className="dsh-sop-configLayers dsh-sop-layerList">
           <li>{fill(t('config.layerOrder.plugin'), { provider: defaultProvider })}</li>
           <li>{t('config.layerOrder.template')}</li>
           <li>{t('config.layerOrder.task')}</li>
@@ -280,7 +280,7 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
 /**
  * Build the copyable configuration document for one template version.
  *
- * It is the same shape `pipeline_template` accepts, so an operator can take the
+ * It is the same shape `sop_template` accepts, so an operator can take the
  * JSON, edit it, and append it as a new version — the view is a config file, not
  * a description of one.
  * @param template - the template.
@@ -296,10 +296,10 @@ export function configDocument(template: TemplateSummaryView, version: TemplateV
     tasks: (version?.tasks ?? []).map(task => ({
       id: task.id,
       ...task.do === undefined ? {} : { do: task.do },
-      ...task.subPipeline === undefined ? {} : {
-        sub_pipeline: {
-          template_id: task.subPipeline.templateId,
-          ...task.subPipeline.version === undefined ? {} : { version: task.subPipeline.version },
+      ...task.subSop === undefined ? {} : {
+        sub_sop: {
+          template_id: task.subSop.templateId,
+          ...task.subSop.version === undefined ? {} : { version: task.subSop.version },
         },
       },
       ...task.dependsOn.length === 0 ? {} : { depends_on: task.dependsOn },
@@ -310,7 +310,7 @@ export function configDocument(template: TemplateSummaryView, version: TemplateV
       ...task.agentPreset === undefined ? {} : { agentPreset: task.agentPreset },
       ...task.output === undefined ? {} : { output: task.output },
       ...task.owner === undefined ? {} : { owner: task.owner },
-      // The document is what `pipeline_template` accepts, so it carries the gate
+      // The document is what `sop_template` accepts, so it carries the gate
       // flag too: an author can copy a gated version and change one node.
       ...task.human === true ? { human: true } : {},
     })),

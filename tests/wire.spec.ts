@@ -3,7 +3,7 @@ import {
   readIndexedRun,
   displayRunStatus,
   gatesOf,
-  readPipelineView,
+  readSopView,
   readRunCatalog,
   readRunDetail,
   readTemplate,
@@ -128,9 +128,9 @@ describe('readRunDetail', () => {
   })
 })
 
-describe('readPipelineView', () => {
+describe('readSopView', () => {
   it('reads the Session projection and normalizes edges', () => {
-    const view = readPipelineView({
+    const view = readSopView({
       runs: [{
         runId: 'run-1',
         templateId: 'tpl-1',
@@ -144,7 +144,7 @@ describe('readPipelineView', () => {
   })
 
   it('keeps the gate a run is holding, and the round each task is on', () => {
-    const view = readPipelineView({
+    const view = readSopView({
       runs: [{
         runId: 'run-1',
         templateId: 'tpl-1',
@@ -168,7 +168,7 @@ describe('readPipelineView', () => {
   })
 
   it('drops a malformed gate instead of drawing a broken one', () => {
-    const view = readPipelineView({
+    const view = readSopView({
       runs: [{
         runId: 'run-1',
         templateId: 'tpl-1',
@@ -184,8 +184,8 @@ describe('readPipelineView', () => {
   })
 
   it('rejects a value that is not the projection', () => {
-    expect(readPipelineView(undefined)).toBeUndefined()
-    expect(readPipelineView({ runs: 'nope' })).toBeUndefined()
+    expect(readSopView(undefined)).toBeUndefined()
+    expect(readSopView({ runs: 'nope' })).toBeUndefined()
   })
 })
 
@@ -280,7 +280,7 @@ describe('the run state a view should draw', () => {
 
 describe('the owner on the wire', () => {
   it('reads a declared owner from a projected task and ignores a blank one', () => {
-    const view = readPipelineView({
+    const view = readSopView({
       runs: [{
         runId: 'run-1',
         templateId: 'tpl-1',
@@ -326,10 +326,10 @@ describe('expansion payloads', () => {
       ...template,
       versions: [{
         version: 1,
-        tasks: [{ id: 'check', subPipeline: { templateId: 'fact-check', version: 2 }, depends_on: [] }],
+        tasks: [{ id: 'check', subSop: { templateId: 'fact-check', version: 2 }, depends_on: [] }],
       }],
     })
-    expect(view?.versions[0]?.tasks[0]).toMatchObject({ id: 'check', subPipeline: { templateId: 'fact-check', version: 2 } })
+    expect(view?.versions[0]?.tasks[0]).toMatchObject({ id: 'check', subSop: { templateId: 'fact-check', version: 2 } })
     expect(view?.versions[0]?.tasks[0]?.do).toBeUndefined()
   })
 })

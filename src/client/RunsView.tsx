@@ -4,7 +4,7 @@
  * The list keeps the table shape an operator expects — run, template, status,
  * progress, start, elapsed, actions — and the detail draws the run's recorded
  * graph with each node's live state above the node table.
- * @module dsh-pipeline/client/RunsView
+ * @module dsh-sop/client/RunsView
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -112,9 +112,9 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
   const filters: readonly StatusFilter[] = ['all', 'running', 'awaiting_human', 'succeeded', 'failed', 'aborted']
 
   return (
-    <PageFrame foot={t('workflows.readOnly')}>
-      <div className="dsh-pipeline-toolbar">
-        <label className="dsh-pipeline-search">
+    <PageFrame foot={t('sops.readOnly')}>
+      <div className="dsh-sop-toolbar">
+        <label className="dsh-sop-search">
           <IconSearchOutlineRegular size={14} aria-hidden />
           <input
             type="search"
@@ -124,12 +124,12 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
             onChange={event => { setQuery(event.target.value) }}
           />
         </label>
-        <div className="dsh-pipeline-chips" role="group" aria-label={t('runs.colStatus')}>
+        <div className="dsh-sop-chips" role="group" aria-label={t('runs.colStatus')}>
           {filters.map(item => (
             <button
               key={item}
               type="button"
-              className="dsh-pipeline-chip"
+              className="dsh-sop-chip"
               aria-pressed={filter === item}
               onClick={() => { setFilter(item) }}
             >
@@ -137,16 +137,16 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
             </button>
           ))}
         </div>
-        <span className="dsh-pipeline-toolbarSpacer" />
-        {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('runs.count'), { n: runs.length })}</span> : null}
-        <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
-          {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
+        <span className="dsh-sop-toolbarSpacer" />
+        {state.status === 'ready' ? <span className="dsh-sop-pageCount">{fill(t('runs.count'), { n: runs.length })}</span> : null}
+        <button type="button" className="dsh-sop-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
+          {refreshing ? t('sops.refreshing') : t('sops.refresh')}
         </button>
       </div>
 
-      {state.status === 'loading' ? <p className="dsh-pipeline-pageNote">{t('workflows.loading')}</p> : null}
+      {state.status === 'loading' ? <p className="dsh-sop-pageNote">{t('sops.loading')}</p> : null}
       {state.status === 'failed'
-        ? <Notice message={`${t('workflows.failed')} ${state.message}`} onRetry={() => { void load(false) }} retryLabel={t('workflows.retry')} />
+        ? <Notice message={`${t('sops.failed')} ${state.message}`} onRetry={() => { void load(false) }} retryLabel={t('sops.retry')} />
         : null}
       {state.status === 'ready' && runs.length === 0
         ? <EmptyState title={t('runs.empty')} hint={t('runs.emptyHint')} />
@@ -156,8 +156,8 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
         : null}
 
       {filtered.length === 0 ? null : (
-        <div className="dsh-pipeline-tableWrap">
-          <table className="dsh-pipeline-table">
+        <div className="dsh-sop-tableWrap">
+          <table className="dsh-sop-table">
             <thead>
               <tr>
                 <th scope="col">{t('runs.colName')}</th>
@@ -165,7 +165,7 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
                 <th scope="col">{t('runs.colStatus')}</th>
                 <th scope="col">{t('runs.colProgress')}</th>
                 <th scope="col">{t('runs.colStarted')}</th>
-                <th scope="col" className="dsh-pipeline-colNum">{t('runs.colDuration')}</th>
+                <th scope="col" className="dsh-sop-colNum">{t('runs.colDuration')}</th>
                 <th scope="col">{t('runs.colActions')}</th>
               </tr>
             </thead>
@@ -177,44 +177,44 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
                   <tr key={run.runId}>
                     <td data-label={t('runs.colName')}>
                       {/* The id names the row; the row's one action is beside it. */}
-                      <span className="dsh-pipeline-cellBlock">
-                        <span className="dsh-pipeline-mono dsh-pipeline-strong dsh-pipeline-runId">{run.runId}</span>
-                        <span className="dsh-pipeline-ellipsis dsh-pipeline-mono dsh-pipeline-cardId" title={run.sessionId}>{run.sessionId}</span>
+                      <span className="dsh-sop-cellBlock">
+                        <span className="dsh-sop-mono dsh-sop-strong dsh-sop-runId">{run.runId}</span>
+                        <span className="dsh-sop-ellipsis dsh-sop-mono dsh-sop-cardId" title={run.sessionId}>{run.sessionId}</span>
                       </span>
                     </td>
                     <td data-label={t('runs.colTemplate')}>
                       <button
                         type="button"
-                        className="dsh-pipeline-link dsh-pipeline-linkInline"
+                        className="dsh-sop-link dsh-sop-linkInline"
                         title={t('runs.openTemplate')}
                         onClick={() => { openTemplate(run.templateId) }}
                       >
-                        <span className="dsh-pipeline-strong">{run.templateName}</span>
-                        <span className="dsh-pipeline-tag">{fill(t('templates.version'), { version: run.templateVersion })}</span>
+                        <span className="dsh-sop-strong">{run.templateName}</span>
+                        <span className="dsh-sop-tag">{fill(t('templates.version'), { version: run.templateVersion })}</span>
                       </button>
                     </td>
                     <td data-label={t('runs.colStatus')}>
-                      <span className="dsh-pipeline-status" data-status={status}>
+                      <span className="dsh-sop-status" data-status={status}>
                         <StatusMark status={status} />
                         {runStatusLabel(t, status)}
                       </span>
                     </td>
                     <td data-label={t('runs.colProgress')}>
-                      <span className="dsh-pipeline-progress">
-                        <span className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</span>
-                        <span className="dsh-pipeline-meter" aria-hidden>
+                      <span className="dsh-sop-progress">
+                        <span className="dsh-sop-mono">{fill(t('run.progress'), { done, total })}</span>
+                        <span className="dsh-sop-meter" aria-hidden>
                           <span style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }} data-status={status} />
                         </span>
                       </span>
                     </td>
-                    <td className="dsh-pipeline-cellText" data-label={t('runs.colStarted')}>{when(run.startedAt, locale)}</td>
-                    <td className="dsh-pipeline-mono dsh-pipeline-colNum" data-label={t('runs.colDuration')}>{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
+                    <td className="dsh-sop-cellText" data-label={t('runs.colStarted')}>{when(run.startedAt, locale)}</td>
+                    <td className="dsh-sop-mono dsh-sop-colNum" data-label={t('runs.colDuration')}>{elapsed(t, run.startedAt, run.endedAt, run.status === 'running', now)}</td>
                     <td data-label={t('runs.colActions')}>
-                      <span className="dsh-pipeline-rowActions">
-                        <button type="button" className="dsh-pipeline-refresh" onClick={() => { setSelected(run.runId) }}>
+                      <span className="dsh-sop-rowActions">
+                        <button type="button" className="dsh-sop-refresh" onClick={() => { setSelected(run.runId) }}>
                           {t('runs.open')}
                         </button>
-                        <button type="button" className="dsh-pipeline-refresh" onClick={() => { openSession(run.sessionId) }}>
+                        <button type="button" className="dsh-sop-refresh" onClick={() => { openSession(run.sessionId) }}>
                           {t('runs.openSession')}
                         </button>
                       </span>
@@ -226,7 +226,7 @@ export function RunsView({ t, locale, openSession, openTemplate, initialRunId }:
           </table>
         </div>
       )}
-      {state.status === 'ready' && runs.length > 0 ? <p className="dsh-pipeline-pageFoot">{fill(t('runs.retention'), { n: 400 })}</p> : null}
+      {state.status === 'ready' && runs.length > 0 ? <p className="dsh-sop-pageFoot">{fill(t('runs.retention'), { n: 400 })}</p> : null}
     </PageFrame>
   )
 }
@@ -328,10 +328,10 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
     return () => { clearInterval(timer) }
   }, [live])
 
-  const back = <button type="button" className="dsh-pipeline-refresh" onClick={onBack}>{t('runs.back')}</button>
+  const back = <button type="button" className="dsh-sop-refresh" onClick={onBack}>{t('runs.back')}</button>
 
   if (state.status === 'loading') {
-    return <PageFrame title={t('workflows.loading')} actions={back}><p className="dsh-pipeline-pageNote">{t('workflows.loading')}</p></PageFrame>
+    return <PageFrame title={t('sops.loading')} actions={back}><p className="dsh-sop-pageNote">{t('sops.loading')}</p></PageFrame>
   }
   if (state.status === 'missing') {
     return <PageFrame title={t('runs.notFound')} actions={back}><Notice message={t('runs.notFound')} /></PageFrame>
@@ -359,7 +359,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         title={detail.templateName}
         subtitle={detail.runId}
         actions={back}
-        foot={t('workflows.readOnly')}
+        foot={t('sops.readOnly')}
       >
         <TaskView
           t={t}
@@ -383,22 +383,22 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
       subtitle={`${detail.runId}  ${when(detail.startedAt, locale)}`}
       actions={(
         <>
-          <button type="button" className="dsh-pipeline-refresh" onClick={() => { openTemplate(detail.templateId) }}>
+          <button type="button" className="dsh-sop-refresh" onClick={() => { openTemplate(detail.templateId) }}>
             {t('runs.openTemplate')}
           </button>
-          <button type="button" className="dsh-pipeline-refresh" onClick={() => { openSession(detail.sessionId) }}>
+          <button type="button" className="dsh-sop-refresh" onClick={() => { openSession(detail.sessionId) }}>
             {t('runs.openSession')}
           </button>
           {back}
         </>
       )}
-      foot={t('workflows.readOnly')}
+      foot={t('sops.readOnly')}
     >
-      <dl className="dsh-pipeline-facts dsh-pipeline-titleBlock">
+      <dl className="dsh-sop-facts dsh-sop-titleBlock">
         <div>
           <dt>{t('runs.colStatus')}</dt>
           <dd>
-            <span className="dsh-pipeline-status" data-status={status}>
+            <span className="dsh-sop-status" data-status={status}>
               <StatusMark status={status} />
               {runStatusLabel(t, status)}
             </span>
@@ -406,28 +406,28 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         </div>
         <div>
           <dt>{t('runs.colProgress')}</dt>
-          <dd className="dsh-pipeline-mono">{fill(t('run.progress'), { done, total })}</dd>
+          <dd className="dsh-sop-mono">{fill(t('run.progress'), { done, total })}</dd>
         </div>
         <div>
           <dt>{t('templates.colLevels')}</dt>
-          <dd className="dsh-pipeline-mono">{levelsOf(detail.tasks)}</dd>
+          <dd className="dsh-sop-mono">{levelsOf(detail.tasks)}</dd>
         </div>
         <div>
           <dt>{t('runs.colDuration')}</dt>
-          <dd className="dsh-pipeline-mono">{elapsed(t, detail.startedAt, detail.endedAt, detail.status === 'running', now)}</dd>
+          <dd className="dsh-sop-mono">{elapsed(t, detail.startedAt, detail.endedAt, detail.status === 'running', now)}</dd>
         </div>
         <div>
           <dt>{t('runs.colTemplate')}</dt>
           <dd>
             <button
               type="button"
-              className="dsh-pipeline-link dsh-pipeline-linkInline"
+              className="dsh-sop-link dsh-sop-linkInline"
               title={t('runs.openTemplate')}
               onClick={() => { openTemplate(detail.templateId) }}
             >
               {detail.templateName}
               {' '}
-              <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: detail.templateVersion })}</span>
+              <span className="dsh-sop-mono">{fill(t('templates.version'), { version: detail.templateVersion })}</span>
             </button>
           </dd>
         </div>
@@ -435,19 +435,19 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
           <div>
             <dt>{t('runs.instances')}</dt>
             <dd>
-              <span className="dsh-pipeline-instances">
+              <span className="dsh-sop-instances">
                 {detail.instances.map(instance => (
                   <button
                     key={instance.path}
                     type="button"
-                    className="dsh-pipeline-link dsh-pipeline-linkInline"
+                    className="dsh-sop-link dsh-sop-linkInline"
                     title={instance.path}
                     onClick={() => { openTemplate(instance.templateId) }}
                   >
-                    <span className="dsh-pipeline-mono">{instance.path}</span>
+                    <span className="dsh-sop-mono">{instance.path}</span>
                     {instance.templateName}
                     {' '}
-                    <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: instance.templateVersion })}</span>
+                    <span className="dsh-sop-mono">{fill(t('templates.version'), { version: instance.templateVersion })}</span>
                   </button>
                 ))}
               </span>
@@ -460,7 +460,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
             <dd>
               <button
                 type="button"
-                className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono"
+                className="dsh-sop-link dsh-sop-linkInline dsh-sop-mono"
                 title={t('runs.resumedFromHint')}
                 onClick={() => { openRun(detail.resumedFrom as string) }}
               >
@@ -475,7 +475,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
             <dd>
               <button
                 type="button"
-                className="dsh-pipeline-link dsh-pipeline-linkInline"
+                className="dsh-sop-link dsh-sop-linkInline"
                 title={t('runs.containerHint')}
                 onClick={() => { openSession(detail.containerSessionId as string) }}
               >
@@ -486,24 +486,24 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         )}
         <div>
           <dt>{t('runs.session')}</dt>
-          <dd className="dsh-pipeline-mono dsh-pipeline-ellipsis" title={detail.sessionId}>{detail.sessionId}</dd>
+          <dd className="dsh-sop-mono dsh-sop-ellipsis" title={detail.sessionId}>{detail.sessionId}</dd>
         </div>
       </dl>
 
       {gates.map(gate => (
-        <p key={gate.taskId} className="dsh-pipeline-gate">
+        <p key={gate.taskId} className="dsh-sop-gate">
           <StatusMark status="awaiting_human" />
-          <span className="dsh-pipeline-gateText">{t('task.gateOpen')}</span>
-          <span className="dsh-pipeline-gateTargets">
+          <span className="dsh-sop-gateText">{t('task.gateOpen')}</span>
+          <span className="dsh-sop-gateTargets">
             {t('task.gateTargets')}: {gate.targets.join(', ')}
           </span>
         </p>
       ))}
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('runs.graphTitle')}</h2>
-          <p className="dsh-pipeline-sectionHint">{t('runs.graphHint')}</p>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('runs.graphTitle')}</h2>
+          <p className="dsh-sop-sectionHint">{t('runs.graphHint')}</p>
         </header>
         <DagGraph
           tasks={graphTasks}
@@ -515,12 +515,12 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         />
       </section>
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('runs.taskList')}</h2>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('runs.taskList')}</h2>
         </header>
-        <div className="dsh-pipeline-tableWrap">
-          <table className="dsh-pipeline-table">
+        <div className="dsh-sop-tableWrap">
+          <table className="dsh-sop-table">
             <thead>
               <tr>
                 <th scope="col">ID</th>
@@ -535,33 +535,33 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
               {detail.tasks.map(task => (
                 <tr key={task.id} data-selected={task.id === taskId ? 'true' : 'false'}>
                   <td data-label="ID">
-                    <button type="button" className="dsh-pipeline-link" onClick={() => { setTaskId(task.id) }}>
-                      <span className="dsh-pipeline-mono">{task.id}</span>
-                      {task.title === undefined ? null : <span className="dsh-pipeline-ellipsis" title={task.title}>{task.title}</span>}
+                    <button type="button" className="dsh-sop-link" onClick={() => { setTaskId(task.id) }}>
+                      <span className="dsh-sop-mono">{task.id}</span>
+                      {task.title === undefined ? null : <span className="dsh-sop-ellipsis" title={task.title}>{task.title}</span>}
                     </button>
                     {task.instance === undefined
                       ? null
-                      : <span className="dsh-pipeline-tag" title={fill(t('task.instancePath'), { path: task.instance })}>{task.instance}</span>}
+                      : <span className="dsh-sop-tag" title={fill(t('task.instancePath'), { path: task.instance })}>{task.instance}</span>}
                     {task.owner === undefined
                       ? null
-                      : <span className="dsh-pipeline-owner" title={t('task.ownerHint')}>{task.owner}</span>}
+                      : <span className="dsh-sop-owner" title={t('task.ownerHint')}>{task.owner}</span>}
                   </td>
                   <td data-label={t('runs.colStatus')}>
-                    <span className="dsh-pipeline-status" data-status={task.status}>
+                    <span className="dsh-sop-status" data-status={task.status}>
                       <StatusMark status={task.status} />
                       {t(`task.status.${task.status}`)}
                     </span>
                     {(task.round ?? 1) > 1
-                      ? <span className="dsh-pipeline-tag">{fill(t('task.round'), { n: task.round ?? 1 })}</span>
+                      ? <span className="dsh-sop-tag">{fill(t('task.round'), { n: task.round ?? 1 })}</span>
                       : null}
                     {task.human === true
-                      ? <span className="dsh-pipeline-tag" title={t('task.gateOpen')}>{t('task.gate')}</span>
+                      ? <span className="dsh-sop-tag" title={t('task.gateOpen')}>{t('task.gate')}</span>
                       : null}
                     {task.check === true
-                      ? <span className="dsh-pipeline-tag" title={t('task.checkHint')}>{t('task.check')}</span>
+                      ? <span className="dsh-sop-tag" title={t('task.checkHint')}>{t('task.check')}</span>
                       : null}
                     {task.restored === true
-                      ? <span className="dsh-pipeline-tag" data-restored="true" title={t('task.restoredHint')}>{t('task.restored')}</span>
+                      ? <span className="dsh-sop-tag" data-restored="true" title={t('task.restoredHint')}>{t('task.restored')}</span>
                       : null}
                     <AttemptLine
                       attempts={task.attempts}
@@ -577,9 +577,9 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
                     />
                   </td>
                   <td data-label={t('runs.colRetry')}><RetryCell policy={detail.retry?.[task.id]} attempts={task.attempts} t={t} /></td>
-                  <td className="dsh-pipeline-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
-                  <td className="dsh-pipeline-cellText" data-label={t('task.output')}>
-                    {task.error === undefined ? null : <span className="dsh-pipeline-error dsh-pipeline-errorCell">{task.error}</span>}
+                  <td className="dsh-sop-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
+                  <td className="dsh-sop-cellText" data-label={t('task.output')}>
+                    {task.error === undefined ? null : <span className="dsh-sop-error dsh-sop-errorCell">{task.error}</span>}
                     {task.output === undefined ? null : <TaskOutput text={task.output} />}
                   </td>
                 </tr>
@@ -589,13 +589,13 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         </div>
       </section>
 
-      <section className="dsh-pipeline-section">
-        <header className="dsh-pipeline-sectionHead">
-          <h2 className="dsh-pipeline-sectionTitle">{t('runs.params')}</h2>
+      <section className="dsh-sop-section">
+        <header className="dsh-sop-sectionHead">
+          <h2 className="dsh-sop-sectionTitle">{t('runs.params')}</h2>
         </header>
         {params === undefined
           ? <EmptyState title={t('runs.noParams')} />
-          : <pre className="dsh-pipeline-pre">{params}</pre>}
+          : <pre className="dsh-sop-pre">{params}</pre>}
       </section>
     </PageFrame>
   )
@@ -618,13 +618,13 @@ function RuntimeCell({ config, fallback }: {
     config?.reasoningEffort === undefined ? undefined : `effort=${config.reasoningEffort}`,
     config?.maxTokens === undefined ? undefined : `maxTokens=${String(config.maxTokens)}`,
   ].filter((value): value is string => value !== undefined)
-  if (provider === undefined) return <span className="dsh-pipeline-configUnset">∅</span>
+  if (provider === undefined) return <span className="dsh-sop-configUnset">∅</span>
   return (
-    <span className="dsh-pipeline-runtime">
-      <span className="dsh-pipeline-mono">{provider}</span>
-      {model === undefined ? null : <span className="dsh-pipeline-mono dsh-pipeline-runtimeModel">{model}</span>}
-      {preset === undefined ? null : <span className="dsh-pipeline-tag">{preset}</span>}
-      {extras.length === 0 ? null : <span className="dsh-pipeline-runtimeExtra">{extras.join(' ')}</span>}
+    <span className="dsh-sop-runtime">
+      <span className="dsh-sop-mono">{provider}</span>
+      {model === undefined ? null : <span className="dsh-sop-mono dsh-sop-runtimeModel">{model}</span>}
+      {preset === undefined ? null : <span className="dsh-sop-tag">{preset}</span>}
+      {extras.length === 0 ? null : <span className="dsh-sop-runtimeExtra">{extras.join(' ')}</span>}
     </span>
   )
 }
@@ -643,15 +643,15 @@ function RetryCell({ policy, attempts, t }: {
   attempts: number | undefined
   t: Translate
 }) {
-  if (policy === undefined) return <span className="dsh-pipeline-configUnset">∅</span>
+  if (policy === undefined) return <span className="dsh-sop-configUnset">∅</span>
   return (
-    <span className="dsh-pipeline-runtime">
-      <span className="dsh-pipeline-mono">{fill(t('runs.retryPolicy'), { n: policy.maxAttempts ?? 1 })}</span>
+    <span className="dsh-sop-runtime">
+      <span className="dsh-sop-mono">{fill(t('runs.retryPolicy'), { n: policy.maxAttempts ?? 1 })}</span>
       {policy.backoffMs === undefined
         ? null
-        : <span className="dsh-pipeline-runtimeExtra">{fill(t('runs.retryWait'), { ms: policy.backoffMs })}</span>}
+        : <span className="dsh-sop-runtimeExtra">{fill(t('runs.retryWait'), { ms: policy.backoffMs })}</span>}
       {attempts !== undefined && attempts > 1
-        ? <span className="dsh-pipeline-tag">{fill(t('task.attemptCountInferred'), { n: attempts })}</span>
+        ? <span className="dsh-sop-tag">{fill(t('task.attemptCountInferred'), { n: attempts })}</span>
         : null}
     </span>
   )
@@ -665,7 +665,7 @@ function RetryCell({ policy, attempts, t }: {
  */
 function TaskOutput({ text }: { text: string }) {
   return (
-    <details className="dsh-pipeline-output">
+    <details className="dsh-sop-output">
       <summary>{text.length > 120 ? `${text.slice(0, 120)}…` : text}</summary>
       <pre>{text}</pre>
     </details>

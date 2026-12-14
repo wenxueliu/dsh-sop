@@ -2,7 +2,7 @@
  * Session-log record payloads for runs, task transitions, and run termination.
  * Records live under the ignorable `plugin:` namespace, so a reader that does not
  * know this plugin skips them and a format migration may drop them.
- * @module dsh-pipeline/records
+ * @module dsh-sop/records
  */
 
 import { z } from 'zod'
@@ -244,8 +244,8 @@ export type ExpansionSnapshot = z.infer<typeof expansionSnapshotSchema>
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface PluginRecordMap {
-    /** Creation of one pipeline run. */
-    'plugin:dsh-pipeline/run': {
+    /** Creation of one SOP run. */
+    'plugin:dsh-sop/run': {
       version: 1
       runId: string
       templateId: string
@@ -257,7 +257,7 @@ declare module '@deepseek-ai/dsh-session/types' {
       expansion?: ExpansionSnapshot
     }
     /** One task state transition within a run. */
-    'plugin:dsh-pipeline/task': {
+    'plugin:dsh-sop/task': {
       version: 1
       runId: string
       taskId: string
@@ -281,7 +281,7 @@ declare module '@deepseek-ai/dsh-session/types' {
       instance?: string
     }
     /** One check's result within a run, kept across the round it belongs to. */
-    'plugin:dsh-pipeline/check': {
+    'plugin:dsh-sop/check': {
       version: 1
       runId: string
       taskId: string
@@ -300,7 +300,7 @@ declare module '@deepseek-ai/dsh-session/types' {
       childSessionId?: string
     }
     /** One human-gate decision within a run. */
-    'plugin:dsh-pipeline/gate': {
+    'plugin:dsh-sop/gate': {
       version: 1
       runId: string
       taskId: string
@@ -311,7 +311,7 @@ declare module '@deepseek-ai/dsh-session/types' {
       resetTasks?: string[]
     }
     /** Terminal state of one run. */
-    'plugin:dsh-pipeline/status': {
+    'plugin:dsh-sop/status': {
       version: 1
       runId: string
       status: Exclude<RunStatus, 'running'>

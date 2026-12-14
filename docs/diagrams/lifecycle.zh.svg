@@ -13,7 +13,7 @@
   <text x="46" y="156" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="11.5" font-weight="400" fill="#6B7590" text-anchor="start">场景不变，SOP 不变</text>
   <text x="46" y="192" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="12.5" font-weight="400" fill="#2F3746" text-anchor="start">模板一个字节都不动。同一个版本反复跑，</text><text x="46" y="212" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="12.5" font-weight="400" fill="#2F3746" text-anchor="start">每次只是 params 不同。</text>
   <rect x="46" y="242" width="152.82500000000005" height="27" rx="8" fill="#1F8F5F14" stroke="none" stroke-width="1.2"/>
-  <text x="56" y="260" font-family='"JetBrains Mono","SFMono-Regular",ui-monospace,Consolas,monospace' font-size="11.5" font-weight="400" fill="#1F8F5F" text-anchor="start">pipeline_run · params</text>
+  <text x="56" y="260" font-family='"JetBrains Mono","SFMono-Regular",ui-monospace,Consolas,monospace' font-size="11.5" font-weight="400" fill="#1F8F5F" text-anchor="start">sop_run · params</text>
   <rect x="310" y="96" width="272" height="197" rx="12" fill="#FFFFFF" stroke="#E3E7F0" stroke-width="1.2"/>
   <circle cx="332" cy="128" r="4.5" fill="#4D6BFE"/>
   <text x="344" y="133" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="15.5" font-weight="600" fill="#4D6BFE" text-anchor="start">改 SOP</text>

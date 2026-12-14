@@ -1,11 +1,11 @@
 /**
- * Wire-side mirrors of everything the browser half reads: the `pipeline`
+ * Wire-side mirrors of everything the browser half reads: the `sop`
  * Session projection, the read-only Host catalog, and one template's versions.
  *
  * Every shape is owned by the Host; this module narrows the JSON that reaches
  * the browser and exposes only the fields the views render, dropping malformed
  * rows instead of failing the whole payload.
- * @module dsh-pipeline/client/wire
+ * @module dsh-sop/client/wire
  */
 
 /** Task lifecycle, as recorded. */
@@ -30,7 +30,7 @@ export interface FailureView {
 }
 
 /** A template reference, as the browser reads it. */
-export interface SubPipelineView {
+export interface SubSopView {
   templateId: string
   /** Pinned version; absent means "whatever the template served when the run started". */
   version?: number
@@ -131,7 +131,7 @@ export interface RunView {
 }
 
 /** The projection's wire view. */
-export interface PipelineView {
+export interface SopView {
   runs: RunView[]
 }
 
@@ -141,7 +141,7 @@ export interface TaskDefinitionView {
   /** The work the child agent must perform; absent on a reference task. */
   do?: string
   /** Present when the task splices another template version in at run start. */
-  subPipeline?: SubPipelineView
+  subSop?: SubSopView
   dependsOn: string[]
   /** Subagent provider override; absent uses the template default, then the plugin default. */
   agent?: string
@@ -393,7 +393,7 @@ export interface GatingTask {
  * The gates a run is holding, derived from its tasks.
  *
  * The projection derives the same thing on the Host; this is the catalog's copy
- * of the rule, so the Pipelines page can say "waiting for you" about a run it
+ * of the rule, so the SOPs page can say "waiting for you" about a run it
  * only knows from a `running` row. A gate exists exactly while its task reads
  * `awaiting_human`, which is why nothing extra has to be carried across.
  * @param tasks - the run's tasks.
@@ -452,11 +452,11 @@ export function displayRunStatus(status: RunStatus, tasks: readonly GatingTask[]
 }
 
 /**
- * Read the projection value delivered by `useProjection('pipeline')`.
+ * Read the projection value delivered by `useProjection('sop')`.
  * @param value - the projection value, `undefined` until the Session's first frame.
  * @returns the runs, or `undefined` when the value is absent or not the expected view.
  */
-export function readPipelineView(value: unknown): PipelineView | undefined {
+export function readSopView(value: unknown): SopView | undefined {
   if (!isRecord(value) || !Array.isArray(value.runs)) return undefined
   const runs: RunView[] = []
   for (const item of value.runs) {
@@ -907,7 +907,7 @@ function readRetryMap(value: unknown): Record<string, RetryPolicyView> | undefin
 }
 
 /**
- * Narrow the `/api/dsh-pipeline/runs` payload.
+ * Narrow the `/api/dsh-sop/runs` payload.
  * @param value - parsed JSON from the Host route.
  * @returns the catalog rows, or `undefined` when the payload is not a catalog.
  */
@@ -923,10 +923,10 @@ export function readRunCatalog(value: unknown): IndexedRunView[] | undefined {
 
 /**
  * Narrow a template reference.
- * @param value - the raw `subPipeline` object.
+ * @param value - the raw `subSop` object.
  * @returns the reference, or `undefined` when it names no template.
  */
-function readSubPipeline(value: unknown): SubPipelineView | undefined {
+function readSubSop(value: unknown): SubSopView | undefined {
   if (!isRecord(value)) return undefined
   const templateId = text(value.templateId)
   if (templateId === undefined) return undefined
@@ -945,10 +945,10 @@ export function readTaskDefinition(value: unknown): TaskDefinitionView | undefin
   const id = text(value.id)
   if (id === undefined) return undefined
   const instruction = text(value.do)
-  const subPipeline = readSubPipeline(value.subPipeline)
+  const subSop = readSubSop(value.subSop)
   const checks = readChecks(value.checks)
   const maxReturns = count(value.maxReturns)
-  if (instruction === undefined && subPipeline === undefined && checks === undefined) return undefined
+  if (instruction === undefined && subSop === undefined && checks === undefined) return undefined
   const agent = text(value.agent)
   const model = text(value.model)
   const reasoningEffort = text(value.reasoningEffort)
@@ -960,7 +960,7 @@ export function readTaskDefinition(value: unknown): TaskDefinitionView | undefin
   return {
     id,
     ...instruction === undefined ? {} : { do: instruction },
-    ...subPipeline === undefined ? {} : { subPipeline },
+    ...subSop === undefined ? {} : { subSop },
     dependsOn: strings(value.depends_on),
     ...agent === undefined ? {} : { agent },
     ...model === undefined ? {} : { model },
@@ -1074,7 +1074,7 @@ export function readTemplate(value: unknown): TemplateSummaryView | undefined {
 }
 
 /**
- * Narrow the `/api/dsh-pipeline/templates` payload.
+ * Narrow the `/api/dsh-sop/templates` payload.
  * @param value - parsed JSON from the Host route.
  * @returns the templates, or `undefined` when the payload is not a catalog.
  */

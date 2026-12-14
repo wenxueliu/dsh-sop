@@ -1,14 +1,14 @@
 # The page owns its scroll inside the Host's frame
 
-The Pipelines page is not an iframe: it renders into the Host's main panel, and that panel is a fixed-height box with `overflow: clip`. A page taller than that box is therefore **cut off**, not clipped-but-reachable — nothing scrolls it. That is not a layout nicety; it is the difference between a run whose parameters can be read and one whose last third does not exist.
+The SOPs page is not an iframe: it renders into the Host's main panel, and that panel is a fixed-height box with `overflow: clip`. A page taller than that box is therefore **cut off**, not clipped-but-reachable — nothing scrolls it. That is not a layout nicety; it is the difference between a run whose parameters can be read and one whose last third does not exist.
 
-**The browser half owns its own scroll.** `.dsh-pipeline-pageWrap` fills the frame it is given and scrolls inside it:
+**The browser half owns its own scroll.** `.dsh-sop-pageWrap` fills the frame it is given and scrolls inside it:
 
 ```css
-.dsh-pipeline-pageWrap { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dsh-sop-pageWrap { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 ```
 
-`overscroll-behavior: contain` keeps a wheel or a swipe at the end of the sheet from chaining into the Host's panes behind it. The right-sidebar panel already did the same (`.dsh-pipeline-root { height: 100%; overflow: auto }`); the page was the one surface that did not, and the omission showed up first on a phone, then on a desktop run sheet whose parameters could not be reached.
+`overscroll-behavior: contain` keeps a wheel or a swipe at the end of the sheet from chaining into the Host's panes behind it. The right-sidebar panel already did the same (`.dsh-sop-root { height: 100%; overflow: auto }`); the page was the one surface that did not, and the omission showed up first on a phone, then on a desktop run sheet whose parameters could not be reached.
 
 **This is the shell contract, not three separate fixes.** One scroll container per surface, and the two width-dependent rules that belong to it:
 

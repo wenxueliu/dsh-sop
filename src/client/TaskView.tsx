@@ -10,7 +10,7 @@
  * It reads only what the run recorded, plus the template version for the
  * instruction. Nothing here is inferred: a field the catalog did not record shows
  * as unset rather than being reconstructed.
- * @module dsh-pipeline/client/TaskView
+ * @module dsh-sop/client/TaskView
  */
 
 import type { Translate } from './contract.ts'
@@ -75,50 +75,50 @@ export function TaskView({
     : elapsed(t, task.startedAt, task.endedAt, task.status === 'in_progress', Date.now())
 
   return (
-    <section className="dsh-pipeline-taskDetail" aria-label={task.id}>
-      <header className="dsh-pipeline-taskHead">
-        <div className="dsh-pipeline-taskHeadMain">
-          <span className="dsh-pipeline-taskHeadId dsh-pipeline-mono">{task.id}</span>
-          <h2 className="dsh-pipeline-taskHeadTitle">{task.title ?? task.id}</h2>
+    <section className="dsh-sop-taskDetail" aria-label={task.id}>
+      <header className="dsh-sop-taskHead">
+        <div className="dsh-sop-taskHeadMain">
+          <span className="dsh-sop-taskHeadId dsh-sop-mono">{task.id}</span>
+          <h2 className="dsh-sop-taskHeadTitle">{task.title ?? task.id}</h2>
         </div>
-        <div className="dsh-pipeline-taskHeadActions">
+        <div className="dsh-sop-taskHeadActions">
           {previous === undefined
             ? null
             : (
-              <button type="button" className="dsh-pipeline-refresh" onClick={() => { onSelectTask(previous.id) }}>
+              <button type="button" className="dsh-sop-refresh" onClick={() => { onSelectTask(previous.id) }}>
                 {t('task.previous')}
               </button>
             )}
           {next === undefined
             ? null
             : (
-              <button type="button" className="dsh-pipeline-refresh" onClick={() => { onSelectTask(next.id) }}>
+              <button type="button" className="dsh-sop-refresh" onClick={() => { onSelectTask(next.id) }}>
                 {t('task.next')}
               </button>
             )}
-          <button type="button" className="dsh-pipeline-refresh" onClick={onBack}>{t('task.backToRun')}</button>
+          <button type="button" className="dsh-sop-refresh" onClick={onBack}>{t('task.backToRun')}</button>
         </div>
       </header>
 
-      <div className="dsh-pipeline-sheet">
-        <aside className="dsh-pipeline-sheetRail">
-          <dl className="dsh-pipeline-facts dsh-pipeline-titleBlock">
+      <div className="dsh-sop-sheet">
+        <aside className="dsh-sop-sheetRail">
+          <dl className="dsh-sop-facts dsh-sop-titleBlock">
             {origin === undefined
               ? null
               : (
                 <div>
-                  <dt>{t('task.subPipeline')}</dt>
+                  <dt>{t('task.subSop')}</dt>
                   <dd>
                     <button
                       type="button"
-                      className="dsh-pipeline-link dsh-pipeline-linkInline"
+                      className="dsh-sop-link dsh-sop-linkInline"
                       title={fill(t('task.instancePath'), { path: origin.path })}
                       onClick={() => { openTemplate(origin.templateId) }}
                     >
-                      <span className="dsh-pipeline-mono">{origin.path}</span>
+                      <span className="dsh-sop-mono">{origin.path}</span>
                       {origin.templateName}
                       {' '}
-                      <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: origin.templateVersion })}</span>
+                      <span className="dsh-sop-mono">{fill(t('templates.version'), { version: origin.templateVersion })}</span>
                     </button>
                   </dd>
                 </div>
@@ -126,7 +126,7 @@ export function TaskView({
             <div>
               <dt>{t('runs.colStatus')}</dt>
               <dd>
-                <span className="dsh-pipeline-status" data-status={task.status}>
+                <span className="dsh-sop-status" data-status={task.status}>
                   <StatusMark status={task.status} />
                   {t(`task.status.${task.status}`)}
                 </span>
@@ -136,14 +136,14 @@ export function TaskView({
               <dt>{t('task.owner')}</dt>
               <dd>
                 {task.owner === undefined
-                  ? <span className="dsh-pipeline-configUnset" title={t('task.ownerHint')}>{t('task.ownerUnset')}</span>
+                  ? <span className="dsh-sop-configUnset" title={t('task.ownerHint')}>{t('task.ownerUnset')}</span>
                   : <span title={t('task.ownerHint')}>{task.owner}</span>}
               </dd>
             </div>
             {(task.round ?? 1) > 1 ? (
               <div>
                 <dt>{t('task.roundLabel')}</dt>
-                <dd className="dsh-pipeline-mono">{fill(t('task.round'), { n: task.round ?? 1 })}</dd>
+                <dd className="dsh-sop-mono">{fill(t('task.round'), { n: task.round ?? 1 })}</dd>
               </div>
             ) : null}
             {task.check === true ? (
@@ -154,7 +154,7 @@ export function TaskView({
                 </div>
                 <div>
                   <dt>{t('task.checkReturns')}</dt>
-                  <dd className="dsh-pipeline-mono">
+                  <dd className="dsh-sop-mono">
                     {fill(t('task.checkReturnsValue'), { n: task.returns ?? 0, max: instruction?.maxReturns ?? 2 })}
                   </dd>
                 </div>
@@ -163,7 +163,7 @@ export function TaskView({
             {(task.attempts ?? 1) > 1 || task.restored === true ? (
               <div>
                 <dt>{t('task.attempts')}</dt>
-                <dd className="dsh-pipeline-mono">
+                <dd className="dsh-sop-mono">
                   {task.restored === true
                     ? t('task.restored')
                     : attemptLabel(t, task.attempts ?? 1, run.retry?.[task.id]?.maxAttempts)}
@@ -172,21 +172,21 @@ export function TaskView({
             ) : null}
             <div>
               <dt>{t('task.duration')}</dt>
-              <dd className="dsh-pipeline-mono">{span ?? '∅'}</dd>
+              <dd className="dsh-sop-mono">{span ?? '∅'}</dd>
             </div>
             <div>
               <dt>{t('task.started')}</dt>
-              <dd className="dsh-pipeline-mono">{task.startedAt === undefined ? '∅' : when(task.startedAt, locale)}</dd>
+              <dd className="dsh-sop-mono">{task.startedAt === undefined ? '∅' : when(task.startedAt, locale)}</dd>
             </div>
             <div>
               <dt>{t('task.childSession')}</dt>
               <dd>
                 {task.childSessionId === undefined
-                  ? <span className="dsh-pipeline-configUnset">∅</span>
+                  ? <span className="dsh-sop-configUnset">∅</span>
                   : (
                     <button
                       type="button"
-                      className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono"
+                      className="dsh-sop-link dsh-sop-linkInline dsh-sop-mono"
                       title={t('task.openSessionHint')}
                       onClick={() => { openSession(task.childSessionId as string) }}
                     >
@@ -199,37 +199,37 @@ export function TaskView({
 
           {task.status === 'awaiting_human'
             ? (
-              <p className="dsh-pipeline-gate">
+              <p className="dsh-sop-gate">
                 <StatusMark status="awaiting_human" />
-                <span className="dsh-pipeline-gateText">{task.check === true ? t('task.checkEscalated') : t('task.gateOpen')}</span>
+                <span className="dsh-sop-gateText">{task.check === true ? t('task.checkEscalated') : t('task.gateOpen')}</span>
                 {gateTargets.length === 0
                   ? null
-                  : <span className="dsh-pipeline-gateTargets">{t('task.gateTargets')}: {gateTargets.join(', ')}</span>}
+                  : <span className="dsh-sop-gateTargets">{t('task.gateTargets')}: {gateTargets.join(', ')}</span>}
               </p>
             )
             : null}
 
           {task.restored === true
-            ? <p className="dsh-pipeline-pageNote">{t('task.restoredHint')}</p>
+            ? <p className="dsh-sop-pageNote">{t('task.restoredHint')}</p>
             : null}
         </aside>
 
-        <div className="dsh-pipeline-sheetMain">
-          <section className="dsh-pipeline-section">
-            <header className="dsh-pipeline-sectionHead">
-              <h2 className="dsh-pipeline-sectionTitle">{t('task.runtime')}</h2>
-              <p className="dsh-pipeline-sectionHint">{t('task.runtimeHint')}</p>
+        <div className="dsh-sop-sheetMain">
+          <section className="dsh-sop-section">
+            <header className="dsh-sop-sectionHead">
+              <h2 className="dsh-sop-sectionTitle">{t('task.runtime')}</h2>
+              <p className="dsh-sop-sectionHint">{t('task.runtimeHint')}</p>
             </header>
             <RuntimeFacts config={config} task={task} t={t} />
           </section>
 
-          <section className="dsh-pipeline-section">
-            <header className="dsh-pipeline-sectionHead">
-              <h2 className="dsh-pipeline-sectionTitle">{t('task.instruction')}</h2>
+          <section className="dsh-sop-section">
+            <header className="dsh-sop-sectionHead">
+              <h2 className="dsh-sop-sectionTitle">{t('task.instruction')}</h2>
               {instruction === undefined ? null : (
                 <button
                   type="button"
-                  className="dsh-pipeline-refresh"
+                  className="dsh-sop-refresh"
                   onClick={() => { openTemplate(origin?.templateId ?? run.templateId) }}
                 >
                   {fill(t('task.fromTemplate'), {
@@ -240,70 +240,70 @@ export function TaskView({
               )}
             </header>
             {instruction === undefined
-              ? <p className="dsh-pipeline-pageNote">{t('task.noInstruction')}</p>
+              ? <p className="dsh-sop-pageNote">{t('task.noInstruction')}</p>
               : instruction.checks !== undefined
                 ? <CheckDefinition checks={instruction.checks} t={t} />
                 : (
                   <>
-                    <pre className="dsh-pipeline-pre">{instruction.do ?? ''}</pre>
+                    <pre className="dsh-sop-pre">{instruction.do ?? ''}</pre>
                     {instruction.output === undefined
                       ? null
-                      : <p className="dsh-pipeline-dagAsideMeta">{t('task.expectedOutput')}: {instruction.output}</p>}
+                      : <p className="dsh-sop-dagAsideMeta">{t('task.expectedOutput')}: {instruction.output}</p>}
                   </>
                 )}
           </section>
 
           {task.verdicts === undefined || task.verdicts.length === 0 ? null : (
-            <section className="dsh-pipeline-section">
-              <header className="dsh-pipeline-sectionHead">
-                <h2 className="dsh-pipeline-sectionTitle">{t('task.checkResults')}</h2>
-                <p className="dsh-pipeline-sectionHint">{t('task.checkResultsHint')}</p>
+            <section className="dsh-sop-section">
+              <header className="dsh-sop-sectionHead">
+                <h2 className="dsh-sop-sectionTitle">{t('task.checkResults')}</h2>
+                <p className="dsh-sop-sectionHint">{t('task.checkResultsHint')}</p>
               </header>
-              <ul className="dsh-pipeline-checks">
+              <ul className="dsh-sop-checks">
                 {task.verdicts.map(verdict => (
-                  <li key={verdict.index} className="dsh-pipeline-check" data-pass={verdict.pass ? 'true' : 'false'}>
-                    <div className="dsh-pipeline-checkHead">
-                      <span className="dsh-pipeline-tag">#{verdict.index} {verdict.kind}</span>
-                      <span className="dsh-pipeline-status" data-status={verdict.pass ? 'done' : 'failed'}>
+                  <li key={verdict.index} className="dsh-sop-check" data-pass={verdict.pass ? 'true' : 'false'}>
+                    <div className="dsh-sop-checkHead">
+                      <span className="dsh-sop-tag">#{verdict.index} {verdict.kind}</span>
+                      <span className="dsh-sop-status" data-status={verdict.pass ? 'done' : 'failed'}>
                         <StatusMark status={verdict.pass ? 'done' : 'failed'} />
                         {verdict.pass
                           ? t('task.checkPassed')
                           : verdict.mechanical === undefined ? t('task.checkRejected') : t('task.checkNoVerdict')}
                       </span>
-                      {verdict.cause === undefined ? null : <span className="dsh-pipeline-tag">{t('task.checkCause')}: {verdict.cause}</span>}
+                      {verdict.cause === undefined ? null : <span className="dsh-sop-tag">{t('task.checkCause')}: {verdict.cause}</span>}
                       {verdict.target === null || verdict.target === undefined
                         ? null
-                        : <span className="dsh-pipeline-tag">{t('task.checkTarget')}: {verdict.target}</span>}
+                        : <span className="dsh-sop-tag">{t('task.checkTarget')}: {verdict.target}</span>}
                     </div>
-                    {verdict.reason === undefined ? null : <p className="dsh-pipeline-checkReason">{verdict.reason}</p>}
+                    {verdict.reason === undefined ? null : <p className="dsh-sop-checkReason">{verdict.reason}</p>}
                     {verdict.evidence === undefined
                       ? null
                       : (
-                        <p className="dsh-pipeline-pageNote">
+                        <p className="dsh-sop-pageNote">
                           {fill(t('task.checkEvidence'), { task: verdict.evidence.task })}: “{verdict.evidence.quote}”
                         </p>
                       )}
                     {verdict.exitCode === undefined
                       ? null
-                      : <p className="dsh-pipeline-mono">{fill(t('task.checkExit'), { code: verdict.exitCode })}</p>}
-                    {verdict.stderrTail === undefined ? null : <pre className="dsh-pipeline-pre">{verdict.stderrTail}</pre>}
+                      : <p className="dsh-sop-mono">{fill(t('task.checkExit'), { code: verdict.exitCode })}</p>}
+                    {verdict.stderrTail === undefined ? null : <pre className="dsh-sop-pre">{verdict.stderrTail}</pre>}
                     {verdict.mechanical === undefined
                       ? null
-                      : <p className="dsh-pipeline-pageNote">{verdict.mechanical}</p>}
+                      : <p className="dsh-sop-pageNote">{verdict.mechanical}</p>}
                   </li>
                 ))}
               </ul>
             </section>
           )}
 
-          <section className="dsh-pipeline-section">
-            <header className="dsh-pipeline-sectionHead">
-              <h2 className="dsh-pipeline-sectionTitle">{t('task.dependencies')}</h2>
+          <section className="dsh-sop-section">
+            <header className="dsh-sop-sectionHead">
+              <h2 className="dsh-sop-sectionTitle">{t('task.dependencies')}</h2>
             </header>
             {task.dependsOn.length === 0
-              ? <p className="dsh-pipeline-pageNote">{t('dag.noDependencies')}</p>
+              ? <p className="dsh-sop-pageNote">{t('dag.noDependencies')}</p>
               : (
-                <div className="dsh-pipeline-taskDeps">
+                <div className="dsh-sop-taskDeps">
                   {task.dependsOn.map(dependency => {
                     const known = siblings.some(item => item.id === dependency)
                     return known
@@ -311,39 +311,39 @@ export function TaskView({
                         <button
                           key={dependency}
                           type="button"
-                          className="dsh-pipeline-versionChip"
+                          className="dsh-sop-versionChip"
                           onClick={() => { onSelectTask(dependency) }}
                         >
                           {dependency}
                         </button>
                       )
-                      : <span key={dependency} className="dsh-pipeline-versionChip" data-missing="true">{dependency}</span>
+                      : <span key={dependency} className="dsh-sop-versionChip" data-missing="true">{dependency}</span>
                   })}
                 </div>
               )}
           </section>
 
-          <section className="dsh-pipeline-section">
-            <header className="dsh-pipeline-sectionHead">
-              <h2 className="dsh-pipeline-sectionTitle">{task.error === undefined ? t('task.output') : t('task.errorTitle')}</h2>
+          <section className="dsh-sop-section">
+            <header className="dsh-sop-sectionHead">
+              <h2 className="dsh-sop-sectionTitle">{task.error === undefined ? t('task.output') : t('task.errorTitle')}</h2>
             </header>
             {task.failure === undefined ? null : (
               <>
-                <p className="dsh-pipeline-dagAsideMeta">
-                  <span className="dsh-pipeline-tag" data-kind={task.failure.kind}>{failureLabel(t, task.failure)}</span>{' '}
-                  <span className="dsh-pipeline-tag">
+                <p className="dsh-sop-dagAsideMeta">
+                  <span className="dsh-sop-tag" data-kind={task.failure.kind}>{failureLabel(t, task.failure)}</span>{' '}
+                  <span className="dsh-sop-tag">
                     {task.failure.retryable ? t('task.failureRetryable') : t('task.failureTerminal')}
                   </span>
                   {task.failure.causedBy === undefined || task.failure.causedBy.length === 0
                     ? null
                     : (
-                      <span className="dsh-pipeline-attempts">
+                      <span className="dsh-sop-attempts">
                         {t('task.failureCausedBy')}{' '}
                         {task.failure.causedBy.map(id => (
                           <button
                             key={id}
                             type="button"
-                            className="dsh-pipeline-versionChip"
+                            className="dsh-sop-versionChip"
                             onClick={() => { onSelectTask(id) }}
                           >
                             {id}
@@ -355,26 +355,26 @@ export function TaskView({
               </>
             )}
             {task.error === undefined && task.failure === undefined ? null : (
-              <p className="dsh-pipeline-error dsh-pipeline-errorCell">{task.error ?? task.failure?.message ?? ''}</p>
+              <p className="dsh-sop-error dsh-sop-errorCell">{task.error ?? task.failure?.message ?? ''}</p>
             )}
             {task.output === undefined
               ? (
                 task.error === undefined
-                  ? <p className="dsh-pipeline-pageNote">{t('task.noOutput')}</p>
+                  ? <p className="dsh-sop-pageNote">{t('task.noOutput')}</p>
                   : null
               )
-              : <pre className="dsh-pipeline-pre">{task.output}</pre>}
+              : <pre className="dsh-sop-pre">{task.output}</pre>}
           </section>
         </div>
       </div>
 
-      <p className="dsh-pipeline-pageFoot dsh-pipeline-taskFoot">
-        <span className="dsh-pipeline-status" data-status={run.status}>
+      <p className="dsh-sop-pageFoot dsh-sop-taskFoot">
+        <span className="dsh-sop-status" data-status={run.status}>
           <StatusMark status={run.status} />
           {runStatusLabel(t, run.status)}
         </span>
-        <span>{run.templateName} <span className="dsh-pipeline-mono">{fill(t('templates.version'), { version: run.templateVersion })}</span></span>
-        <span className="dsh-pipeline-mono">{run.runId}</span>
+        <span>{run.templateName} <span className="dsh-sop-mono">{fill(t('templates.version'), { version: run.templateVersion })}</span></span>
+        <span className="dsh-sop-mono">{run.runId}</span>
       </p>
     </section>
   )
@@ -387,7 +387,7 @@ export function TaskView({
  */
 function RuntimeFacts({ config, task, t }: { config: TaskConfigView | undefined; task: IndexedTaskView; t: Translate }) {
   const provider = config?.provider ?? task.agent
-  if (provider === undefined) return <p className="dsh-pipeline-pageNote">{t('task.runtimeUnrecorded')}</p>
+  if (provider === undefined) return <p className="dsh-sop-pageNote">{t('task.runtimeUnrecorded')}</p>
   // Resolve each field first, then decide whether it has a row: mixing `??` into a
   // spread's ternary binds the whole conditional, which silently drops rows.
   const model = config?.model ?? task.model
@@ -404,11 +404,11 @@ function RuntimeFacts({ config, task, t }: { config: TaskConfigView | undefined;
     ...preset === undefined ? [] : [{ label: t('task.field.agentPreset'), value: preset }],
   ]
   return (
-    <dl className="dsh-pipeline-facts">
+    <dl className="dsh-sop-facts">
       {rows.map(row => (
         <div key={row.label}>
           <dt>{row.label}</dt>
-          <dd className="dsh-pipeline-mono">{row.value}</dd>
+          <dd className="dsh-sop-mono">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -442,20 +442,20 @@ function when(value: number, locale: string | undefined): string {
  */
 function CheckDefinition({ checks, t }: { checks: readonly CheckView[]; t: Translate }) {
   return (
-    <div className="dsh-pipeline-checks">
-      <p className="dsh-pipeline-pageNote">{t('task.checkNoInstruction')}</p>
+    <div className="dsh-sop-checks">
+      <p className="dsh-sop-pageNote">{t('task.checkNoInstruction')}</p>
       {checks.map((check, index) => (
-        <section key={index} className="dsh-pipeline-check">
-          <div className="dsh-pipeline-checkHead">
-            <span className="dsh-pipeline-tag">{check.kind}</span>
-            <span className="dsh-pipeline-mono">{check.kind === 'script' ? check.run : check.rubric}</span>
+        <section key={index} className="dsh-sop-check">
+          <div className="dsh-sop-checkHead">
+            <span className="dsh-sop-tag">{check.kind}</span>
+            <span className="dsh-sop-mono">{check.kind === 'script' ? check.run : check.rubric}</span>
           </div>
           {check.kind === 'script'
-            ? <p className="dsh-pipeline-dagAsideMeta">{t('task.checkTarget')}: {check.onFail.target}</p>
+            ? <p className="dsh-sop-dagAsideMeta">{t('task.checkTarget')}: {check.onFail.target}</p>
             : (
-              <ul className="dsh-pipeline-checkCauses">
+              <ul className="dsh-sop-checkCauses">
                 {check.causes.map(cause => (
-                  <li key={cause.id} className="dsh-pipeline-mono">
+                  <li key={cause.id} className="dsh-sop-mono">
                     {cause.id}: {cause.when}, {cause.target ?? t('task.checkTargetPerson')}
                   </li>
                 ))}

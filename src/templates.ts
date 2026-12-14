@@ -1,7 +1,7 @@
 /**
  * Template catalog: one storage-domain row per template whose `versions` array only
  * grows, so a single `put` commits every version change.
- * @module dsh-pipeline/templates
+ * @module dsh-sop/templates
  */
 
 import { z } from 'zod'
@@ -56,7 +56,7 @@ export const scriptCheckSchema = z.object({
 export const checkSchema = z.discriminatedUnion('kind', [modelCheckSchema, scriptCheckSchema])
 
 /** One template reference: a task that splices another version into the graph. */
-export const subPipelineSchema = z.object({
+export const subSopSchema = z.object({
   templateId: z.string().trim().min(1).max(80),
   version: z.number().int().positive().optional(),
 }).strict()
@@ -64,10 +64,10 @@ export const subPipelineSchema = z.object({
 /** One task definition as stored. */
 export const taskDefinitionSchema = z.object({
   id: z.string().trim().min(1).max(80),
-  // Exactly one of `do` and `subPipeline` is declared; the graph validator
+  // Exactly one of `do` and `subSop` is declared; the graph validator
   // enforces the pairing because a zod union would only report one path.
   do: z.string().trim().min(1).max(4000).optional(),
-  subPipeline: subPipelineSchema.optional(),
+  subSop: subSopSchema.optional(),
   depends_on: z.array(z.string().trim().min(1).max(80)).max(63).optional(),
   agent: z.string().trim().min(1).max(80).optional(),
   model: z.string().trim().min(1).max(120).optional(),
@@ -137,12 +137,12 @@ export type TemplateVersion = z.infer<typeof templateVersionSchema>
 
 /** The template catalog domain. */
 export const templatesDomain = defineDomain({
-  name: 'dsh_pipeline_templates',
+  name: 'dsh_sop_templates',
   // 7: a task may reference another template version instead of carrying a `do`.
   version: 8,
   // v1 rows lack `defaults` and the new task fields; v1/v2 lack the lifecycle
   // fields, v3 the retry policy, v4 the human gate, v5 the task owner, v6 the
-  // sub-pipeline reference, v7 the check node. All of them are optional, so
+  // sub-SOP reference, v7 the check node. All of them are optional, so
   // older rows stay readable unchanged.
   compatibleVersions: [1, 2, 3, 4, 5, 6, 7],
   tables: { templates: domainTable<string, TemplateRecord>(templateRecordSchema) },
@@ -203,13 +203,13 @@ export function validateTemplate(tasks: readonly TaskDefinition[]): string[] {
   })
   tasks.forEach((task, index) => {
     const hasDo = task.do !== undefined && task.do.trim() !== ''
-    const hasReference = task.subPipeline !== undefined
+    const hasReference = task.subSop !== undefined
     const hasChecks = task.checks !== undefined && task.checks.length > 0
     const declared = [hasDo, hasReference, hasChecks].filter(Boolean).length
     if (declared > 1) {
-      violations.push(`tasks[${String(index)}]: declare only one of \`do\`, \`subPipeline\`, or \`checks\``)
+      violations.push(`tasks[${String(index)}]: declare only one of \`do\`, \`subSop\`, or \`checks\``)
     } else if (declared === 0) {
-      violations.push(`tasks[${String(index)}]: needs a \`do\` instruction, a \`subPipeline\` reference, or \`checks\``)
+      violations.push(`tasks[${String(index)}]: needs a \`do\` instruction, a \`subSop\` reference, or \`checks\``)
     }
     // A reference has no node of its own in the executed graph, so settings that
     // describe how a child Session runs have nowhere to land. Rejecting them is
@@ -217,7 +217,7 @@ export function validateTemplate(tasks: readonly TaskDefinition[]): string[] {
     if (hasReference) {
       for (const field of ['agent', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'output', 'retry', 'owner', 'human'] as const) {
         if (task[field] === undefined) continue
-        violations.push(`tasks[${String(index)}].${field}: a sub-pipeline reference cannot set \`${field}\`; declare it on the referenced template's tasks`)
+        violations.push(`tasks[${String(index)}].${field}: a sub-sop reference cannot set \`${field}\`; declare it on the referenced template's tasks`)
       }
     }
     if (!hasChecks && task.maxReturns !== undefined) {

@@ -1,9 +1,9 @@
 {
-  "name": "dsh-pipeline",
+  "name": "dsh-sop",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@11.28.5",
-  "description": "Durable DAG orchestration for deepseek-harness: versioned pipeline templates executed as subagents, with session-backed run state",
+  "description": "Durable DAG orchestration for deepseek-harness: versioned SOP templates executed as subagents, with session-backed run state",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -52,7 +52,8 @@
     "build": "tsc -p tsconfig.json && node scripts/build-client.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json && tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:ui": "node scripts/ui-check.mjs"
+    "test:ui": "node scripts/ui-check.mjs",
+    "migrate-storage": "node scripts/migrate-storage.mjs"
   },
   "dependencies": {
     "zod": "4.6.6"

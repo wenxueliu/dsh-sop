@@ -5,7 +5,7 @@
  * The layout lives here, not in the browser component, because it is a pure
  * function of the graph: both sides can test it, and the Host can use it for
  * server-side summaries without importing React.
- * @module dsh-pipeline/dag
+ * @module dsh-sop/dag
  */
 
 /** One node of a recorded run graph: identity, state, and upstream edges. */

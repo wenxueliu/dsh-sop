@@ -3,7 +3,7 @@
  * how they group by Workspace.
  */
 import { describe, expect, it } from 'vitest'
-import { groupSessions, pipelineSessions } from '../src/client/session-rows.ts'
+import { groupSessions, sopSessions } from '../src/client/session-rows.ts'
 import type { SessionGroupSources } from '../src/client/session-rows.ts'
 import type { IndexedRunView } from '../src/client/wire.ts'
 
@@ -30,9 +30,9 @@ const run: IndexedRunView = {
   ],
 }
 
-describe('pipelineSessions', () => {
+describe('sopSessions', () => {
   it('lists the container, then tasks in template order, attempts oldest first', () => {
-    const rows = pipelineSessions([run])
+    const rows = sopSessions([run])
     expect(rows.map(row => row.sessionId)).toEqual(['container', 's-research', 's-draft-1', 's-draft-2'])
     expect(rows[0]?.taskId).toBeUndefined()
     expect(rows[0]).toMatchObject({ parentSessionId: 'owner', startedAt: 1_000 })
@@ -50,7 +50,7 @@ describe('pipelineSessions', () => {
         { id: 'older', status: 'done', dependsOn: [], childSessionId: 's-latest', attemptSessions: ['s-latest'] },
       ],
     }
-    const rows = pipelineSessions([legacy])
+    const rows = sopSessions([legacy])
     expect(rows.map(row => row.sessionId)).toEqual(['s-latest'])
     // A single recorded session is not an attempt series.
     expect(rows[0]?.attempt).toBeUndefined()
@@ -63,7 +63,7 @@ describe('pipelineSessions', () => {
       ...withoutContainer(run),
       tasks: [{ id: 'only', status: 'in_progress', dependsOn: [], childSessionId: 's-only' }],
     }
-    expect(pipelineSessions([single])).toEqual([
+    expect(sopSessions([single])).toEqual([
       expect.objectContaining({ sessionId: 's-only', parentSessionId: 'owner', taskId: 'only' }),
     ])
   })
@@ -82,7 +82,7 @@ describe('groupSessions', () => {
   })
 
   it('groups by directory in first-appearance order and names registered Workspaces', () => {
-    const groups = groupSessions(pipelineSessions([run]), sources({ '/work/alpha': 'Alpha', '/work/beta': 'Beta' }))
+    const groups = groupSessions(sopSessions([run]), sources({ '/work/alpha': 'Alpha', '/work/beta': 'Beta' }))
     expect(groups.map(group => group.title)).toEqual(['Alpha', 'Beta'])
     expect(groups[0]?.rows.map(row => row.sessionId)).toEqual(['container', 's-research'])
     expect(groups[1]?.rows.map(row => row.sessionId)).toEqual(['s-draft-1', 's-draft-2'])
@@ -90,9 +90,9 @@ describe('groupSessions', () => {
   })
 
   it('falls back to the directory segment, then to the no-workspace heading', () => {
-    const groups = groupSessions(pipelineSessions([run]), sources())
+    const groups = groupSessions(sopSessions([run]), sources())
     expect(groups.map(group => group.title)).toEqual(['alpha', 'beta'])
-    const orphan = groupSessions(pipelineSessions([run]), {
+    const orphan = groupSessions(sopSessions([run]), {
       cwdOf: () => undefined,
       fallbackTitle: 'No workspace',
     })
@@ -102,7 +102,7 @@ describe('groupSessions', () => {
   })
 
   it('falls back to the run owner directory when a child header has none', () => {
-    const rows = pipelineSessions([run])
+    const rows = sopSessions([run])
     const groups = groupSessions(rows, {
       cwdOf: sessionId => sessionId === 'owner' ? '/work/alpha' : undefined,
       workspaceTitleOf: () => 'Alpha',

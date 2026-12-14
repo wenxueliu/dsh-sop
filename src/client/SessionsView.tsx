@@ -2,12 +2,12 @@
  * Sessions tab: the child Sessions every run on this host produced, grouped by
  * the Workspace they ran in.
  *
- * Every pipeline task runs as a subagent child Session, and the workspace
+ * Every SOP task runs as a subagent child Session, and the workspace
  * sidebar hides those by origin. The run catalogue is the one place that knows
  * which task and attempt each Session belongs to, so this tab projects the
  * catalogue into a Session index: one row per container or task attempt, each
  * one opening its full conversation in the main column.
- * @module dsh-pipeline/client/SessionsView
+ * @module dsh-sop/client/SessionsView
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -20,7 +20,7 @@ import type {
   WorkspaceSnapshotLike,
 } from './contract.ts'
 import { fill } from './locales.ts'
-import { groupSessions, pipelineSessions } from './session-rows.ts'
+import { groupSessions, sopSessions } from './session-rows.ts'
 import type { SessionGroup, SessionGroupSources } from './session-rows.ts'
 import type { IndexedRunView } from './wire.ts'
 import { EmptyState, Notice, PageFrame, StatusMark, runStatusLabel, when } from './ui.tsx'
@@ -110,7 +110,7 @@ export function SessionsView({ t, locale, openSession, sessionList, workspaceLis
   }), [sessions, workspaceTitles, t])
 
   const runs = state.status === 'ready' ? state.runs : []
-  const rows = useMemo(() => pipelineSessions(runs), [runs])
+  const rows = useMemo(() => sopSessions(runs), [runs])
 
   const visible = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -128,8 +128,8 @@ export function SessionsView({ t, locale, openSession, sessionList, workspaceLis
 
   return (
     <PageFrame foot={t('sessions.foot')}>
-      <div className="dsh-pipeline-toolbar">
-        <label className="dsh-pipeline-search">
+      <div className="dsh-sop-toolbar">
+        <label className="dsh-sop-search">
           <IconSearchOutlineRegular size={14} aria-hidden />
           <input
             type="search"
@@ -139,16 +139,16 @@ export function SessionsView({ t, locale, openSession, sessionList, workspaceLis
             onChange={event => { setQuery(event.target.value) }}
           />
         </label>
-        <span className="dsh-pipeline-toolbarSpacer" />
-        {state.status === 'ready' ? <span className="dsh-pipeline-pageCount">{fill(t('sessions.count'), { n: rows.length })}</span> : null}
-        <button type="button" className="dsh-pipeline-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
-          {refreshing ? t('workflows.refreshing') : t('workflows.refresh')}
+        <span className="dsh-sop-toolbarSpacer" />
+        {state.status === 'ready' ? <span className="dsh-sop-pageCount">{fill(t('sessions.count'), { n: rows.length })}</span> : null}
+        <button type="button" className="dsh-sop-refresh" disabled={refreshing} onClick={() => { void load(false) }}>
+          {refreshing ? t('sops.refreshing') : t('sops.refresh')}
         </button>
       </div>
 
-      {state.status === 'loading' ? <p className="dsh-pipeline-pageNote">{t('workflows.loading')}</p> : null}
+      {state.status === 'loading' ? <p className="dsh-sop-pageNote">{t('sops.loading')}</p> : null}
       {state.status === 'failed'
-        ? <Notice message={`${t('workflows.failed')} ${state.message}`} onRetry={() => { void load(false) }} retryLabel={t('workflows.retry')} />
+        ? <Notice message={`${t('sops.failed')} ${state.message}`} onRetry={() => { void load(false) }} retryLabel={t('sops.retry')} />
         : null}
       {state.status === 'ready' && rows.length === 0
         ? <EmptyState title={t('sessions.empty')} hint={t('sessions.emptyHint')} />
@@ -158,8 +158,8 @@ export function SessionsView({ t, locale, openSession, sessionList, workspaceLis
         : null}
 
       {groups.length === 0 ? null : (
-        <div className="dsh-pipeline-tableWrap">
-          <table className="dsh-pipeline-table">
+        <div className="dsh-sop-tableWrap">
+          <table className="dsh-sop-table">
             <thead>
               <tr>
                 <th scope="col">{t('sessions.colStatus')}</th>
@@ -197,14 +197,14 @@ function SessionGroupRows({ group, t, locale, onOpen }: {
 }) {
   return (
     <Fragment>
-      <tr className="dsh-pipeline-sessionGroup">
+      <tr className="dsh-sop-sessionGroup">
         <th scope="colgroup" colSpan={6}>
-          <span className="dsh-pipeline-sessionGroupHead">
-            <span className="dsh-pipeline-strong">{group.title}</span>
+          <span className="dsh-sop-sessionGroupHead">
+            <span className="dsh-sop-strong">{group.title}</span>
             {group.path === undefined
               ? null
-              : <span className="dsh-pipeline-mono dsh-pipeline-sessionGroupPath" title={group.path}>{group.path}</span>}
-            <span className="dsh-pipeline-pageCount">{fill(t('sessions.groupCount'), { n: group.rows.length })}</span>
+              : <span className="dsh-sop-mono dsh-sop-sessionGroupPath" title={group.path}>{group.path}</span>}
+            <span className="dsh-sop-pageCount">{fill(t('sessions.groupCount'), { n: group.rows.length })}</span>
           </span>
         </th>
       </tr>
@@ -216,7 +216,7 @@ function SessionGroupRows({ group, t, locale, onOpen }: {
         return (
           <tr key={row.sessionId}>
             <td data-label={t('sessions.colStatus')}>
-              <span className="dsh-pipeline-status" data-status={status}>
+              <span className="dsh-sop-status" data-status={status}>
                 <StatusMark status={status} />
                 {statusLabel}
               </span>
@@ -224,7 +224,7 @@ function SessionGroupRows({ group, t, locale, onOpen }: {
             <td data-label={t('sessions.colSession')}>
               <button
                 type="button"
-                className="dsh-pipeline-link dsh-pipeline-linkInline dsh-pipeline-mono dsh-pipeline-sessionId"
+                className="dsh-sop-link dsh-sop-linkInline dsh-sop-mono dsh-sop-sessionId"
                 title={t('sessions.openHint')}
                 onClick={() => { onOpen(row.sessionId) }}
               >
@@ -233,30 +233,30 @@ function SessionGroupRows({ group, t, locale, onOpen }: {
             </td>
             <td data-label={t('sessions.colTask')}>
               {row.taskId === undefined
-                ? <span className="dsh-pipeline-sessionMuted">{t('sessions.container')}</span>
+                ? <span className="dsh-sop-sessionMuted">{t('sessions.container')}</span>
                 : (
-                  <span className="dsh-pipeline-cellBlock">
+                  <span className="dsh-sop-cellBlock">
                     <span>{row.taskTitle ?? row.taskId}</span>
-                    <span className="dsh-pipeline-sessionMeta">
-                      <span className="dsh-pipeline-mono">{row.taskId}</span>
+                    <span className="dsh-sop-sessionMeta">
+                      <span className="dsh-sop-mono">{row.taskId}</span>
                       {row.attempt === undefined
                         ? null
-                        : <span className="dsh-pipeline-tag">{fill(t('sessions.attempt'), { n: row.attempt })}</span>}
+                        : <span className="dsh-sop-tag">{fill(t('sessions.attempt'), { n: row.attempt })}</span>}
                     </span>
                   </span>
                 )}
             </td>
             <td data-label={t('sessions.colRun')}>
-              <span className="dsh-pipeline-cellBlock">
-                <span className="dsh-pipeline-mono dsh-pipeline-runId">{row.runId}</span>
-                <span className="dsh-pipeline-sessionMuted">{row.templateName}</span>
+              <span className="dsh-sop-cellBlock">
+                <span className="dsh-sop-mono dsh-sop-runId">{row.runId}</span>
+                <span className="dsh-sop-sessionMuted">{row.templateName}</span>
               </span>
             </td>
-            <td className="dsh-pipeline-cellText" data-label={t('sessions.colStarted')}>
+            <td className="dsh-sop-cellText" data-label={t('sessions.colStarted')}>
               {row.startedAt === undefined ? '—' : when(row.startedAt, locale)}
             </td>
             <td data-label={t('sessions.colActions')}>
-              <button type="button" className="dsh-pipeline-refresh" onClick={() => { onOpen(row.sessionId) }}>
+              <button type="button" className="dsh-sop-refresh" onClick={() => { onOpen(row.sessionId) }}>
                 {t('sessions.open')}
               </button>
             </td>

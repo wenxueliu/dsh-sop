@@ -1,8 +1,8 @@
 # A template reference is expanded when the run starts
 
-A task may declare `subPipeline: { templateId, version? }` instead of a `do`
+A task may declare `subSop: { templateId, version? }` instead of a `do`
 instruction. It is not executed: when a run starts, that template version's tasks
-are spliced into the same graph, and the run executes **one flat pipeline**. A
+are spliced into the same graph, and the run executes **one flat task graph**. A
 reference buys reuse and version history, nothing else — the executed graph is
 indistinguishable from one a person wrote out by hand, down to per-node retry,
 gates, timeouts, concurrency, resume, and abort.
@@ -42,7 +42,7 @@ node, which the expansion keeps.
 when the run starts, and that number is frozen into the run. Retries, re-entry,
 and resume therefore execute the same graph; a later version of the target cannot
 retroactively change what a run does. The structural snapshot
-(`plugin:dsh-pipeline/run`'s `expansion`) names every task's origin, edges, and
+(`plugin:dsh-sop/run`'s `expansion`) names every task's origin, edges, and
 aliases, so resume rebuilds the recorded graph instead of re-expanding against
 today's catalog.
 

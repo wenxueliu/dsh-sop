@@ -1,11 +1,11 @@
 /**
- * Shared presentation pieces of the Pipelines page: the page frame, the state
+ * Shared presentation pieces of the SOPs page: the page frame, the state
  * mark, and the small controls every view reuses.
  *
  * Every state is drawn as a mark plus its word, so a row still reads with the
  * colour removed, and a coordinate in the monospace face says where a node sits
  * in its plan.
- * @module dsh-pipeline/client/ui
+ * @module dsh-sop/client/ui
  */
 
 import type { ReactNode } from 'react'
@@ -46,18 +46,18 @@ const MARK: Record<Status, MarkKind> = {
 export function StatusMark({ status }: { status: Status }) {
   const kind = MARK[status]
   return (
-    <svg className="dsh-pipeline-mark" viewBox="0 0 10 10" data-mark={kind} aria-hidden focusable="false">
+    <svg className="dsh-sop-mark" viewBox="0 0 10 10" data-mark={kind} aria-hidden focusable="false">
       {kind === 'open' ? <circle cx="5" cy="5" r="3.4" /> : null}
       {kind === 'half'
         ? (
           <>
             <circle cx="5" cy="5" r="3.4" />
-            <path d="M5 1.6 A3.4 3.4 0 0 1 5 8.4 Z" className="dsh-pipeline-markFill" />
+            <path d="M5 1.6 A3.4 3.4 0 0 1 5 8.4 Z" className="dsh-sop-markFill" />
           </>
         )
         : null}
       {kind === 'hold' ? <path d="M3.4 2.2 V7.8 M6.6 2.2 V7.8" strokeWidth="1.8" /> : null}
-      {kind === 'filled' ? <circle cx="5" cy="5" r="3.6" className="dsh-pipeline-markFill" /> : null}
+      {kind === 'filled' ? <circle cx="5" cy="5" r="3.6" className="dsh-sop-markFill" /> : null}
       {kind === 'cross' ? <path d="M2.6 2.6 L7.4 7.4 M7.4 2.6 L2.6 7.4" strokeWidth="1.6" /> : null}
       {kind === 'skip'
         ? (
@@ -66,7 +66,7 @@ export function StatusMark({ status }: { status: Status }) {
           </>
         )
         : null}
-      {kind === 'square' ? <rect x="2.2" y="2.2" width="5.6" height="5.6" className="dsh-pipeline-markFill" /> : null}
+      {kind === 'square' ? <rect x="2.2" y="2.2" width="5.6" height="5.6" className="dsh-sop-markFill" /> : null}
       {kind === 'bang'
         ? (
           <>
@@ -152,12 +152,12 @@ export function AttemptLine({ attempts, maxAttempts, failure, t }: {
   const count = attempts ?? 1
   if (count <= 1 && failure === undefined) return null
   return (
-    <span className="dsh-pipeline-attempts">
-      {count > 1 ? <span className="dsh-pipeline-tag">{attemptLabel(t, count, maxAttempts)}</span> : null}
+    <span className="dsh-sop-attempts">
+      {count > 1 ? <span className="dsh-sop-tag">{attemptLabel(t, count, maxAttempts)}</span> : null}
       {failure === undefined
         ? null
         : (
-          <span className="dsh-pipeline-tag" data-kind={failure.kind} title={failure.message}>
+          <span className="dsh-sop-tag" data-kind={failure.kind} title={failure.message}>
             {failureLabel(t, failure)}
           </span>
         )}
@@ -252,20 +252,20 @@ export interface PageFrameProps {
 export function PageFrame({ title, subtitle, actions, children, foot }: PageFrameProps) {
   const headed = title !== undefined || actions !== undefined
   return (
-    <div className="dsh-pipeline-page">
+    <div className="dsh-sop-page">
       {headed
         ? (
-          <header className="dsh-pipeline-pageHead">
-            <div className="dsh-pipeline-pageHeadMain">
-              {title === undefined ? null : <h2 className="dsh-pipeline-pageTitle">{title}</h2>}
-              {subtitle === undefined ? null : <p className="dsh-pipeline-pageSubtitle">{subtitle}</p>}
+          <header className="dsh-sop-pageHead">
+            <div className="dsh-sop-pageHeadMain">
+              {title === undefined ? null : <h2 className="dsh-sop-pageTitle">{title}</h2>}
+              {subtitle === undefined ? null : <p className="dsh-sop-pageSubtitle">{subtitle}</p>}
             </div>
-            {actions === undefined ? null : <div className="dsh-pipeline-pageActions">{actions}</div>}
+            {actions === undefined ? null : <div className="dsh-sop-pageActions">{actions}</div>}
           </header>
         )
         : null}
       {children}
-      {foot === undefined ? null : <p className="dsh-pipeline-pageFoot">{foot}</p>}
+      {foot === undefined ? null : <p className="dsh-sop-pageFoot">{foot}</p>}
     </div>
   )
 }
@@ -284,11 +284,11 @@ export interface NoticeProps {
  */
 export function Notice({ message, onRetry, retryLabel }: NoticeProps) {
   return (
-    <div className="dsh-pipeline-pageNote" role="alert">
+    <div className="dsh-sop-pageNote" role="alert">
       <span>{message}</span>
       {onRetry === undefined || retryLabel === undefined
         ? null
-        : <button type="button" className="dsh-pipeline-refresh" onClick={onRetry}>{retryLabel}</button>}
+        : <button type="button" className="dsh-sop-refresh" onClick={onRetry}>{retryLabel}</button>}
     </div>
   )
 }
@@ -305,9 +305,9 @@ export interface EmptyStateProps {
  */
 export function EmptyState({ title, hint }: EmptyStateProps) {
   return (
-    <div className="dsh-pipeline-pageEmpty">
-      <p className="dsh-pipeline-empty">{title}</p>
-      {hint === undefined ? null : <p className="dsh-pipeline-emptyHint">{hint}</p>}
+    <div className="dsh-sop-pageEmpty">
+      <p className="dsh-sop-empty">{title}</p>
+      {hint === undefined ? null : <p className="dsh-sop-emptyHint">{hint}</p>}
     </div>
   )
 }

@@ -1,19 +1,19 @@
 /**
- * The extra action the pipeline review adds beside the plan-review decision.
+ * The extra action the SOP review adds beside the plan-review decision.
  *
  * The composer's review card renders the draft as markdown: a task table reads
  * well there, but a task *graph* does not. This entry adds one button that
  * opens the graph of the same draft in the right sidebar, and it stays out of
- * the way on reviews that are not pipeline drafts — the plan-mode review also
+ * the way on reviews that are not SOP drafts — the plan-mode review also
  * occupies this slot, and its plan has no staged graph to draw.
- * @module dsh-pipeline/client/ReviewAction
+ * @module dsh-sop/client/ReviewAction
  */
 
 import { IconChecklistOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PlanReviewActionInjected } from './contract.ts'
 
 /** The value of a `plan-review` question id that this bundle asked for. */
-const REVIEW_ID = 'pipeline-template-review'
+const REVIEW_ID = 'sop-template-review'
 
 /** What the slot owner passes for one review. */
 interface ReviewProps {
@@ -34,15 +34,15 @@ export type ReviewActionProps = ReviewProps & PlanReviewActionInjected
  * @returns the button, or null.
  */
 export function ReviewAction({ review, requestKey, openPreview, t }: ReviewActionProps) {
-  // Another domain's review (plan mode's own) shares this slot; only the pipeline
+  // Another domain's review (plan mode's own) shares this slot; only the SOP
   // draft has a staged graph behind it, and offering the button for anything else
   // would open an empty tab.
   if (review.id !== REVIEW_ID) return null
   return (
     <button
       type="button"
-      className="dsh-pipeline-reviewAction"
-      data-pipeline-review={requestKey}
+      className="dsh-sop-reviewAction"
+      data-sop-review={requestKey}
       onClick={openPreview}
     >
       <IconChecklistOutlineRegular size={14} aria-hidden />

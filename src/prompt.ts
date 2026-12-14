@@ -1,7 +1,7 @@
 /**
  * Task prompt assembly. The child receives one JSON document so parameters and
  * upstream artifacts keep their boundaries instead of being concatenated into prose.
- * @module dsh-pipeline/prompt
+ * @module dsh-sop/prompt
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

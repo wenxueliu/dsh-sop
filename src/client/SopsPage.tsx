@@ -1,5 +1,5 @@
 /**
- * Global Pipelines page: the host-wide catalog, as three tabs.
+ * Global SOPs page: the host-wide catalog, as three tabs.
  *
  * Templates are versioned task graphs; instances are the runs started from them;
  * sessions are the child Sessions those runs produced, grouped by Workspace so
@@ -8,11 +8,11 @@
  * aborting stay on the agent tools — so the page is a browser over the Host
  * catalog, not a control surface. The sheet head carries the page's name, its
  * one line and the tab strip; each tab then draws its own sheet below it.
- * @module dsh-pipeline/client/WorkflowsPage
+ * @module dsh-sop/client/SopsPage
  */
 
 import { useState } from 'react'
-import type { WorkflowsPageProps } from './contract.ts'
+import type { SopsPageProps } from './contract.ts'
 import { RunsView } from './RunsView.tsx'
 import { SessionsView } from './SessionsView.tsx'
 import { TemplatesView } from './TemplatesView.tsx'
@@ -25,7 +25,7 @@ type PageTab = 'templates' | 'runs' | 'sessions'
  * @param props - translator and the Session opener.
  * @returns the tab strip and the active view.
  */
-export function WorkflowsPage({ t, openSession, sessionList, workspaceList }: WorkflowsPageProps) {
+export function SopsPage({ t, openSession, sessionList, workspaceList }: SopsPageProps) {
   const [tab, setTab] = useState<PageTab>('templates')
   const [pinnedRun, setPinnedRun] = useState<string | undefined>(undefined)
   const [pinnedTemplate, setPinnedTemplate] = useState<string | undefined>(undefined)
@@ -44,16 +44,16 @@ export function WorkflowsPage({ t, openSession, sessionList, workspaceList }: Wo
   }
 
   return (
-    <div className="dsh-pipeline-pageWrap">
-      <header className="dsh-pipeline-pageHead dsh-pipeline-pageHead--page">
-        <div className="dsh-pipeline-pageHeadMain">
-          <h1 className="dsh-pipeline-pageTitle">{t('workflows.title')}</h1>
-          <p className="dsh-pipeline-pageSubtitle">{t('workflows.subtitle')}</p>
+    <div className="dsh-sop-pageWrap">
+      <header className="dsh-sop-pageHead dsh-sop-pageHead--page">
+        <div className="dsh-sop-pageHeadMain">
+          <h1 className="dsh-sop-pageTitle">{t('sops.title')}</h1>
+          <p className="dsh-sop-pageSubtitle">{t('sops.subtitle')}</p>
         </div>
-        <nav className="dsh-pipeline-tabs" aria-label={t('workflows.title')} role="tablist">
+        <nav className="dsh-sop-tabs" aria-label={t('sops.title')} role="tablist">
           <button
             type="button"
-            className="dsh-pipeline-tab"
+            className="dsh-sop-tab"
             role="tab"
             aria-selected={tab === 'templates'}
             onClick={() => {
@@ -61,11 +61,11 @@ export function WorkflowsPage({ t, openSession, sessionList, workspaceList }: Wo
               setPinnedTemplate(undefined)
             }}
           >
-            {t('workflows.tabTemplates')}
+            {t('sops.tabTemplates')}
           </button>
           <button
             type="button"
-            className="dsh-pipeline-tab"
+            className="dsh-sop-tab"
             role="tab"
             aria-selected={tab === 'runs'}
             onClick={() => {
@@ -73,16 +73,16 @@ export function WorkflowsPage({ t, openSession, sessionList, workspaceList }: Wo
               setPinnedRun(undefined)
             }}
           >
-            {t('workflows.tabRuns')}
+            {t('sops.tabRuns')}
           </button>
           <button
             type="button"
-            className="dsh-pipeline-tab"
+            className="dsh-sop-tab"
             role="tab"
             aria-selected={tab === 'sessions'}
             onClick={() => { setTab('sessions') }}
           >
-            {t('workflows.tabSessions')}
+            {t('sops.tabSessions')}
           </button>
         </nav>
       </header>

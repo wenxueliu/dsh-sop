@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * UI check for the Pipelines page, in a real browser.
+ * UI check for the SOPs page, in a real browser.
  *
  * It builds `tests/ui/harness.tsx`, mounts the page inside a frame that copies
  * the Host's own (fixed height, `overflow: clip`), and measures the contracts a
@@ -34,7 +34,7 @@ const CHROMES = [
 async function loadPuppeteer() {
   // `undefined` means "this package"; the env entries are extra roots to try.
   const roots = [undefined]
-  for (const extra of [process.env.PIPELINE_PUPPETEER, process.env.HALLMARK_PUPPETEER]) {
+  for (const extra of [process.env.SOP_PUPPETEER, process.env.HALLMARK_PUPPETEER]) {
     if (typeof extra === 'string' && extra !== '') roots.push(extra)
   }
   for (const root of roots) {
@@ -73,7 +73,7 @@ if (chrome === undefined) {
 
 // Build the harness: React bundled, the icon package stubbed, CSS inlined as text.
 const { build } = await import('esbuild')
-const work = mkdtempSync(join(tmpdir(), 'dsh-pipeline-ui-'))
+const work = mkdtempSync(join(tmpdir(), 'dsh-sop-ui-'))
 const bundle = await build({
   entryPoints: [join(root, 'tests/ui/harness.tsx')],
   bundle: true,
@@ -157,7 +157,7 @@ async function open(width, height, touch) {
   }
   page.on('pageerror', error => failures.push(`page error: ${error.message}`))
   await page.goto(pathToFileURL(join(work, 'index.html')).href, { waitUntil: 'load', timeout: 30_000 })
-  await page.waitForSelector('.dsh-pipeline-pageWrap', { timeout: 15_000 })
+  await page.waitForSelector('.dsh-sop-pageWrap', { timeout: 15_000 })
   await wait(400)
   return page
 }
@@ -165,7 +165,7 @@ async function open(width, height, touch) {
 /** Click one tab of the page by its label. */
 async function openTab(page, label) {
   await page.evaluate((label) => {
-    const tab = [...document.querySelectorAll('.dsh-pipeline-tab')].find(el => (el.textContent ?? '').trim() === label)
+    const tab = [...document.querySelectorAll('.dsh-sop-tab')].find(el => (el.textContent ?? '').trim() === label)
     if (tab instanceof HTMLElement) tab.click()
   }, label)
   await wait(500)
@@ -177,14 +177,14 @@ console.log('ui-check: 390x844, coarse pointer')
   // The instances tab carries thirty rows: long enough that the page has to scroll.
   await openTab(page, 'Instances')
   const frame = await page.evaluate(() => {
-    const wrap = document.querySelector('.dsh-pipeline-pageWrap')
+    const wrap = document.querySelector('.dsh-sop-pageWrap')
     const style = getComputedStyle(wrap)
     return { scrollHeight: wrap.scrollHeight, clientHeight: wrap.clientHeight, overflowY: style.overflowY }
   })
   check('the page is taller than the frame', frame.scrollHeight > frame.clientHeight, JSON.stringify(frame))
   check('the page is the scroll container', frame.overflowY === 'auto', frame.overflowY)
   const scrolled = await page.evaluate(() => {
-    const wrap = document.querySelector('.dsh-pipeline-pageWrap')
+    const wrap = document.querySelector('.dsh-sop-pageWrap')
     wrap.scrollTop = 400
     return wrap.scrollTop
   })
@@ -192,7 +192,7 @@ console.log('ui-check: 390x844, coarse pointer')
 
   // A real touch drag, which is how the failure was reported.
   const session = await page.createCDPSession()
-  await page.evaluate(() => { document.querySelector('.dsh-pipeline-pageWrap').scrollTop = 0 })
+  await page.evaluate(() => { document.querySelector('.dsh-sop-pageWrap').scrollTop = 0 })
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 600 }] })
   for (let step = 1; step <= 6; step += 1) {
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 600 - step * 45 }] })
@@ -200,14 +200,14 @@ console.log('ui-check: 390x844, coarse pointer')
   }
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await wait(400)
-  const dragged = await page.evaluate(() => document.querySelector('.dsh-pipeline-pageWrap').scrollTop)
+  const dragged = await page.evaluate(() => document.querySelector('.dsh-sop-pageWrap').scrollTop)
   check('a swipe scrolls the page', dragged > 0, String(dragged))
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   check('no horizontal page overflow', overflow <= 0, String(overflow))
 
   const control = await page.evaluate(() => {
-    const button = document.querySelector('.dsh-pipeline-refresh')
+    const button = document.querySelector('.dsh-sop-refresh')
     const hit = getComputedStyle(button, '::after')
     return { height: Math.round(button.getBoundingClientRect().height), inset: hit.inset }
   })
@@ -215,22 +215,22 @@ console.log('ui-check: 390x844, coarse pointer')
   check('touch targets reach 48px', control.inset === '-4px', control.inset)
 
   const stack = await page.evaluate(() => {
-    const head = document.querySelector('.dsh-pipeline-table:not(.dsh-pipeline-index) thead')
-    const rows = [...document.querySelectorAll('.dsh-pipeline-table:not(.dsh-pipeline-index) tbody tr')]
-    const cells = [...document.querySelectorAll('.dsh-pipeline-table:not(.dsh-pipeline-index) tbody td')]
+    const head = document.querySelector('.dsh-sop-table:not(.dsh-sop-index) thead')
+    const rows = [...document.querySelectorAll('.dsh-sop-table:not(.dsh-sop-index) tbody tr')]
+    const cells = [...document.querySelectorAll('.dsh-sop-table:not(.dsh-sop-index) tbody td')]
     return {
       headHidden: head === null ? true : getComputedStyle(head).display === 'none',
       cells: cells.length,
       labelled: cells.filter(cell => (cell.getAttribute('data-label') ?? '') !== '').length,
       firstRowWidth: rows[0]?.getBoundingClientRect().width ?? 0,
-      tableWidth: document.querySelector('.dsh-pipeline-table:not(.dsh-pipeline-index)')?.getBoundingClientRect().width ?? 0,
+      tableWidth: document.querySelector('.dsh-sop-table:not(.dsh-sop-index)')?.getBoundingClientRect().width ?? 0,
     }
   })
   check('the phone hides the table head', stack.headHidden)
   check('every stacked cell carries its label', stack.cells > 0 && stack.labelled === stack.cells, `${stack.labelled}/${stack.cells}`)
   check('a stacked row fits the page', Math.round(stack.firstRowWidth) <= Math.round(stack.tableWidth), `${stack.firstRowWidth} > ${stack.tableWidth}`)
   const deep = await page.evaluate(() => {
-    const wrap = document.querySelector('.dsh-pipeline-pageWrap')
+    const wrap = document.querySelector('.dsh-sop-pageWrap')
     wrap.scrollTop = wrap.scrollHeight
     return wrap.scrollTop
   })
@@ -243,14 +243,14 @@ console.log('ui-check: 1440x900, fine pointer')
   const page = await open(1440, 900, false)
   await openTab(page, 'Instances')
   const scrolled = await page.evaluate(() => {
-    const wrap = document.querySelector('.dsh-pipeline-pageWrap')
+    const wrap = document.querySelector('.dsh-sop-pageWrap')
     wrap.scrollTop = 600
     return { top: wrap.scrollTop, overflowY: getComputedStyle(wrap).overflowY }
   })
   check('the desktop page scrolls inside the frame', scrolled.top > 0, JSON.stringify(scrolled))
   const table = await page.evaluate(() => {
-    const head = document.querySelector('.dsh-pipeline-table thead')
-    const control = document.querySelector('.dsh-pipeline-refresh')
+    const head = document.querySelector('.dsh-sop-table thead')
+    const control = document.querySelector('.dsh-sop-refresh')
     return { head: head === null ? 'none' : getComputedStyle(head).display, height: Math.round(control.getBoundingClientRect().height) }
   })
   check('the desktop keeps a real table head', table.head !== 'none', table.head)

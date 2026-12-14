@@ -22,7 +22,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { apply as storageJson } from '@deepseek-ai/dsh-storage-json'
 import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
-import { PipelineService } from '../src/index.ts'
+import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
 
 const OLD = 'The design assumes 32 concurrent runs, but the host allows only 8.'
@@ -156,7 +156,7 @@ interface MountOptions {
 interface Mounted {
   ctx: Context
   root: Agent
-  service: PipelineService
+  service: SopService
   adapter: CheckAdapter
   dispose: () => Promise<void>
 }
@@ -167,7 +167,7 @@ interface Mounted {
  * @returns the mounted services.
  */
 async function mount(mode: Mode, options: MountOptions = {}): Promise<Mounted> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-pipeline-check-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-sop-check-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -189,7 +189,7 @@ async function mount(mode: Mode, options: MountOptions = {}): Promise<Mounted> {
     sessionId: brandString<SessionId>(`check-root-${Math.random().toString(36).slice(2)}`),
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
-  await ctx.plugin(PipelineService, {
+  await ctx.plugin(SopService, {
     defaultProvider: 'local',
     maxConcurrentTasks: 4,
     taskTimeoutMs: 30_000,
@@ -202,7 +202,7 @@ async function mount(mode: Mode, options: MountOptions = {}): Promise<Mounted> {
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
   })
-  const service = ctx.pipelines
+  const service = ctx.sops
   // The adapter records every prompt, which is how a test inspects what a task or
   // a checker was actually told.
   return { ctx, root, service, adapter, dispose: async () => { await ctx.fiber.dispose() } }
@@ -213,7 +213,7 @@ async function mount(mode: Mode, options: MountOptions = {}): Promise<Mounted> {
  * @param service - the mounted service.
  * @returns the template id.
  */
-async function createFixture(service: PipelineService): Promise<string> {
+async function createFixture(service: SopService): Promise<string> {
   const template = await service.createTemplate({
     name: 'checked-design',
     tasks: [
@@ -241,7 +241,7 @@ async function createFixture(service: PipelineService): Promise<string> {
  * @param runId - the run.
  * @returns the view at the moment it stopped moving.
  */
-async function waitForRun(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForRun(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if ((view.gates ?? []).length > 0) return view
@@ -252,7 +252,7 @@ async function waitForRun(service: PipelineService, agent: Agent, runId: string)
 }
 
 /** Author the script-check fixture: a producer, a command check, and a consumer. */
-async function createScriptFixture(service: PipelineService): Promise<string> {
+async function createScriptFixture(service: SopService): Promise<string> {
   const template = await service.createTemplate({
     name: 'script-checked',
     tasks: [

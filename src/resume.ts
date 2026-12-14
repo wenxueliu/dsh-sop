@@ -9,7 +9,7 @@
  * ([ADR 0005](../../docs/adr/0005-resume-is-a-new-run-over-finished-tasks.md)).
  *
  * Pure: the caller owns storage, the clock, and the new run id.
- * @module dsh-pipeline/resume
+ * @module dsh-sop/resume
  */
 
 import type { TaskDefinition } from './types.ts'

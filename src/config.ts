@@ -15,7 +15,7 @@
  * the browser can show the effective configuration per node without re-deriving
  * it. This module is pure: provider capability checks belong to the caller, which
  * owns the registry.
- * @module dsh-pipeline/config
+ * @module dsh-sop/config
  */
 
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm/brand'

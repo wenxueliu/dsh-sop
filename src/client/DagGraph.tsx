@@ -10,7 +10,7 @@
  * the window until twelve nodes become a strip of hairlines: every node carries
  * its plan coordinate, its state mark and its word, and an orthogonal route
  * joins it to the nodes that wait for it.
- * @module dsh-pipeline/client/DagGraph
+ * @module dsh-sop/client/DagGraph
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -152,7 +152,7 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
 
   const layout = useMemo(() => layoutOf(tasks, direction), [tasks, direction])
   // A group frames the nodes it contributed; the frame is a reading aid for the
-  // composition, not a scheduling boundary — the graph is one flat pipeline.
+  // composition, not a scheduling boundary — the graph is one flat task graph.
   const groupBoxes = useMemo(() => {
     return (groups ?? []).flatMap((group, index) => {
       const nodes = group.taskIds.flatMap(id => {
@@ -231,7 +231,7 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
         const href = URL.createObjectURL(result)
         const link = document.createElement('a')
         link.href = href
-        link.download = `${exportName ?? 'pipeline-dag'}.png`
+        link.download = `${exportName ?? 'sop-dag'}.png`
         link.click()
         URL.revokeObjectURL(href)
       }, 'image/png')
@@ -246,47 +246,47 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
   const horizontal = direction === 'LR'
 
   return (
-    <div className="dsh-pipeline-dag" ref={rootRef} data-expanded={expanded ? 'true' : 'false'} data-compact={compact === true ? 'true' : 'false'}>
-      <div className="dsh-pipeline-dagBar">
-        <div className="dsh-pipeline-dagLegend" role="list">
+    <div className="dsh-sop-dag" ref={rootRef} data-expanded={expanded ? 'true' : 'false'} data-compact={compact === true ? 'true' : 'false'}>
+      <div className="dsh-sop-dagBar">
+        <div className="dsh-sop-dagLegend" role="list">
           {(['pending', 'in_progress', 'awaiting_human', 'done', 'failed', 'skipped'] as const).map(status => (
-            <span key={status} className="dsh-pipeline-dagLegendItem" data-status={status} role="listitem">
-              <span className="dsh-pipeline-dagLegendMark" aria-hidden>{STATUS_GLYPH[status]}</span>
+            <span key={status} className="dsh-sop-dagLegendItem" data-status={status} role="listitem">
+              <span className="dsh-sop-dagLegendMark" aria-hidden>{STATUS_GLYPH[status]}</span>
               {t(`task.status.${status}`)}
             </span>
           ))}
           {note}
         </div>
-        <div className="dsh-pipeline-dagTools">
-          <button type="button" className="dsh-pipeline-iconButton" title={t('dag.layout')} aria-label={t('dag.layout')} onClick={() => { setDirection(current => current === 'LR' ? 'TB' : 'LR') }}>
+        <div className="dsh-sop-dagTools">
+          <button type="button" className="dsh-sop-iconButton" title={t('dag.layout')} aria-label={t('dag.layout')} onClick={() => { setDirection(current => current === 'LR' ? 'TB' : 'LR') }}>
             {direction === 'LR' ? <IconChevronDownOutlineRegular size={13} aria-hidden /> : <IconChevronUpOutlineRegular size={13} aria-hidden />}
           </button>
-          <button type="button" className="dsh-pipeline-iconButton" title={t('dag.zoomOut')} aria-label={t('dag.zoomOut')} onClick={() => { setZoom(current => clamp(current - 0.15)) }}>
+          <button type="button" className="dsh-sop-iconButton" title={t('dag.zoomOut')} aria-label={t('dag.zoomOut')} onClick={() => { setZoom(current => clamp(current - 0.15)) }}>
             −
           </button>
-          <span className="dsh-pipeline-dagZoom dsh-pipeline-mono">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="dsh-pipeline-iconButton" title={t('dag.zoomIn')} aria-label={t('dag.zoomIn')} onClick={() => { setZoom(current => clamp(current + 0.15)) }}>
+          <span className="dsh-sop-dagZoom dsh-sop-mono">{Math.round(zoom * 100)}%</span>
+          <button type="button" className="dsh-sop-iconButton" title={t('dag.zoomIn')} aria-label={t('dag.zoomIn')} onClick={() => { setZoom(current => clamp(current + 0.15)) }}>
             +
           </button>
-          <button type="button" className="dsh-pipeline-iconButton" title={t('dag.reset')} aria-label={t('dag.reset')} onClick={() => { setZoom(1) }}>
+          <button type="button" className="dsh-sop-iconButton" title={t('dag.reset')} aria-label={t('dag.reset')} onClick={() => { setZoom(1) }}>
             <IconRefreshOutlineRegular size={13} aria-hidden />
           </button>
-          <button type="button" className="dsh-pipeline-iconButton" data-active={expanded ? 'true' : 'false'} title={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} aria-label={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} onClick={toggleFullscreen}>
+          <button type="button" className="dsh-sop-iconButton" data-active={expanded ? 'true' : 'false'} title={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} aria-label={expanded ? t('dag.exitFullscreen') : t('dag.fullscreen')} onClick={toggleFullscreen}>
             <IconFullscreenOutlineRegular size={13} aria-hidden />
           </button>
-          <button type="button" className="dsh-pipeline-iconButton" title={t('dag.export')} aria-label={t('dag.export')} onClick={exportPng}>
+          <button type="button" className="dsh-sop-iconButton" title={t('dag.export')} aria-label={t('dag.export')} onClick={exportPng}>
             <IconDownloadOutlineRegular size={13} aria-hidden />
           </button>
         </div>
       </div>
 
-      <div className="dsh-pipeline-dagBody">
-        <div className="dsh-pipeline-dagCanvas">
-          {tasks.length === 0 ? <p className="dsh-pipeline-dagEmpty">{t('dag.empty')}</p> : null}
+      <div className="dsh-sop-dagBody">
+        <div className="dsh-sop-dagCanvas">
+          {tasks.length === 0 ? <p className="dsh-sop-dagEmpty">{t('dag.empty')}</p> : null}
           {tasks.length === 0 ? null : (
-            <div className="dsh-pipeline-dagScale" style={{ width: boxWidth * zoom, height: boxHeight * zoom }}>
+            <div className="dsh-sop-dagScale" style={{ width: boxWidth * zoom, height: boxHeight * zoom }}>
               <svg
-                className="dsh-pipeline-dagSvg"
+                className="dsh-sop-dagSvg"
                 width={boxWidth}
                 height={boxHeight}
                 viewBox={viewBox}
@@ -295,27 +295,27 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                 aria-label={t('dag.label')}
               >
                 <defs>
-                  <pattern id="dsh-pipeline-grid" width="28" height="28" patternUnits="userSpaceOnUse">
-                    <path d="M 28 0 L 0 0 0 28" className="dsh-pipeline-dagGridLine" />
+                  <pattern id="dsh-sop-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                    <path d="M 28 0 L 0 0 0 28" className="dsh-sop-dagGridLine" />
                   </pattern>
-                  <marker id="dsh-pipeline-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <marker id="dsh-sop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
                   </marker>
                 </defs>
-                <rect className="dsh-pipeline-dagGrid" x={-PADDING} y={-PADDING} width={boxWidth} height={boxHeight} fill="url(#dsh-pipeline-grid)" />
+                <rect className="dsh-sop-dagGrid" x={-PADDING} y={-PADDING} width={boxWidth} height={boxHeight} fill="url(#dsh-sop-grid)" />
                 {groupBoxes.length === 0 ? null : (
-                  <g className="dsh-pipeline-dagGroups">
+                  <g className="dsh-sop-dagGroups">
                     {groupBoxes.map(box => (
-                      <g key={box.id} className="dsh-pipeline-dagGroup" data-tone={box.tone}>
-                        <rect x={box.x} y={box.y} width={box.width} height={box.height} className="dsh-pipeline-dagGroupBox" />
-                        <text x={box.x + 10} y={box.y + 16} className="dsh-pipeline-dagGroupLabel">
+                      <g key={box.id} className="dsh-sop-dagGroup" data-tone={box.tone}>
+                        <rect x={box.x} y={box.y} width={box.width} height={box.height} className="dsh-sop-dagGroupBox" />
+                        <text x={box.x + 10} y={box.y + 16} className="dsh-sop-dagGroupLabel">
                           {clip(box.label, 46)}
                         </text>
                       </g>
                     ))}
                   </g>
                 )}
-                <g className="dsh-pipeline-dagEdges">
+                <g className="dsh-sop-dagEdges">
                   {layout.edges.map(edge => {
                     const source = layout.nodes.find(node => node.id === edge.source)
                     const target = layout.nodes.find(node => node.id === edge.target)
@@ -343,14 +343,14 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                       <path
                         key={`${edge.source}->${edge.target}`}
                         d={path}
-                        className="dsh-pipeline-dagEdge"
+                        className="dsh-sop-dagEdge"
                         data-status={state}
-                        markerEnd="url(#dsh-pipeline-arrow)"
+                        markerEnd="url(#dsh-sop-arrow)"
                       />
                     )
                   })}
                 </g>
-                <g className="dsh-pipeline-dagNodes">
+                <g className="dsh-sop-dagNodes">
                   {layout.nodes.map(node => {
                     const task = byId.get(node.id)
                     if (task === undefined) return null
@@ -359,7 +359,7 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                     return (
                       <g
                         key={task.id}
-                        className="dsh-pipeline-dagNode"
+                        className="dsh-sop-dagNode"
                         data-status={task.status}
                         data-selected={isActive ? 'true' : 'false'}
                         transform={`translate(${node.x} ${node.y})`}
@@ -377,36 +377,36 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                           select(task.id)
                         }}
                       >
-                        <rect width={NODE_WIDTH} height={NODE_HEIGHT} className="dsh-pipeline-dagNodeBox" />
-                        <rect width={3} height={NODE_HEIGHT} className="dsh-pipeline-dagNodeRule" />
-                        <text x={12} y={17} className="dsh-pipeline-dagCoord">
+                        <rect width={NODE_WIDTH} height={NODE_HEIGHT} className="dsh-sop-dagNodeBox" />
+                        <rect width={3} height={NODE_HEIGHT} className="dsh-sop-dagNodeRule" />
+                        <text x={12} y={17} className="dsh-sop-dagCoord">
                           {`${String(node.level + 1).padStart(2, '0')}.${String(node.order + 1).padStart(2, '0')}`}
                         </text>
                         {hasDrawnGlyph(task.status)
                           ? (
-                            <g className="dsh-pipeline-dagPause" aria-hidden>
+                            <g className="dsh-sop-dagPause" aria-hidden>
                               <rect x={52} y={8} width={3} height={10} rx={0.6} />
                               <rect x={58} y={8} width={3} height={10} rx={0.6} />
                             </g>
                           )
                           : (
-                            <text x={52} y={17} className="dsh-pipeline-dagState">
+                            <text x={52} y={17} className="dsh-sop-dagState">
                               {STATUS_GLYPH[task.status]}
                             </text>
                           )}
-                        <text x={hasDrawnGlyph(task.status) ? 68 : 62} y={17} className="dsh-pipeline-dagState">
+                        <text x={hasDrawnGlyph(task.status) ? 68 : 62} y={17} className="dsh-sop-dagState">
                           {t(`task.status.${task.status}`)}
                         </text>
-                        <text x={12} y={38} className="dsh-pipeline-dagTitle">
+                        <text x={12} y={38} className="dsh-sop-dagTitle">
                           {clip(task.title ?? task.id, docked ? 24 : 22)}
                         </text>
-                        <text x={12} y={55} className="dsh-pipeline-dagSubtitle">
+                        <text x={12} y={55} className="dsh-sop-dagSubtitle">
                           {clip(subtitleOf(task, t), docked ? 30 : 30)}
                         </text>
                         {task.owner === undefined
                           ? null
                           : (
-                            <text x={12} y={71} className="dsh-pipeline-dagOwner">
+                            <text x={12} y={71} className="dsh-sop-dagOwner">
                               {clip(fill(t('dag.owner'), { name: task.owner }), 28)}
                             </text>
                           )}
@@ -415,13 +415,13 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                         {roundOf(task) === undefined
                           ? null
                           : (
-                            <text x={NODE_WIDTH - 10} y={71} textAnchor="end" className="dsh-pipeline-dagRound">
+                            <text x={NODE_WIDTH - 10} y={71} textAnchor="end" className="dsh-sop-dagRound">
                               {fill(t('task.round'), { n: roundOf(task) ?? 1 })}
                             </text>
                           )}
                         {task.check === true
                           ? (
-                            <text x={NODE_WIDTH - 10} y={17} textAnchor="end" className="dsh-pipeline-dagCheck">
+                            <text x={NODE_WIDTH - 10} y={17} textAnchor="end" className="dsh-sop-dagCheck">
                               {t('dag.check')}
                             </text>
                           )
@@ -438,23 +438,23 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
         {inspected === undefined
           ? null
           : (
-            <aside className="dsh-pipeline-dagAside" aria-label={t('dag.detail')}>
-              <header className="dsh-pipeline-dagAsideHead">
-                <span className="dsh-pipeline-status" data-status={inspected.status}>{t(`task.status.${inspected.status}`)}</span>
-                <span className="dsh-pipeline-dagAsideId">{inspected.id}</span>
+            <aside className="dsh-sop-dagAside" aria-label={t('dag.detail')}>
+              <header className="dsh-sop-dagAsideHead">
+                <span className="dsh-sop-status" data-status={inspected.status}>{t(`task.status.${inspected.status}`)}</span>
+                <span className="dsh-sop-dagAsideId">{inspected.id}</span>
               </header>
-              <p className="dsh-pipeline-dagAsideTitle">{inspected.instruction ?? inspected.title ?? inspected.id}</p>
+              <p className="dsh-sop-dagAsideTitle">{inspected.instruction ?? inspected.title ?? inspected.id}</p>
               {inspected.dependsOn.length === 0
-                ? <p className="dsh-pipeline-dagAsideMeta">{t('dag.noDependencies')}</p>
+                ? <p className="dsh-sop-dagAsideMeta">{t('dag.noDependencies')}</p>
                 : (
-                  <p className="dsh-pipeline-dagAsideMeta">
+                  <p className="dsh-sop-dagAsideMeta">
                     {t('dag.dependsOn')}: {inspected.dependsOn.join(', ')}
                   </p>
                 )}
-              {inspected.subtitle === undefined ? null : <p className="dsh-pipeline-dagAsideMeta">{inspected.subtitle}</p>}
-              {inspected.detail === undefined ? null : <p className="dsh-pipeline-dagAsideDetail">{inspected.detail}</p>}
+              {inspected.subtitle === undefined ? null : <p className="dsh-sop-dagAsideMeta">{inspected.subtitle}</p>}
+              {inspected.detail === undefined ? null : <p className="dsh-sop-dagAsideDetail">{inspected.detail}</p>}
               {onSelect === undefined ? null : (
-                <button type="button" className="dsh-pipeline-refresh" onClick={() => { select(inspected.id) }}>
+                <button type="button" className="dsh-sop-refresh" onClick={() => { select(inspected.id) }}>
                   {t('dag.openTask')}
                 </button>
               )}

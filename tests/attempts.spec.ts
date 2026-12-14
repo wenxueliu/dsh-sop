@@ -23,7 +23,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { apply as storageJson } from '@deepseek-ai/dsh-storage-json'
 import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
-import { PipelineService } from '../src/index.ts'
+import { SopService } from '../src/index.ts'
 import type { RunView, TaskDefinition } from '../src/types.ts'
 
 /** One scripted answer: text to publish, or an error to raise. */
@@ -90,7 +90,7 @@ class FixtureWorkingDirectory extends Service {
 interface Mounted {
   ctx: Context
   root: Agent
-  service: PipelineService
+  service: SopService
   /** Every prompt the model was called with, in order. */
   calls: string[]
   /** How many times a task was actually dispatched to a fresh Session. */
@@ -109,7 +109,7 @@ async function mount(
   script: (request: string) => Script,
   overrides: { maxTaskAttempts?: number; maxRetryBackoffMs?: number } = {},
 ): Promise<Mounted> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-pipeline-retry-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-sop-retry-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -131,7 +131,7 @@ async function mount(
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
   let dispatches = 0
-  await ctx.plugin(PipelineService, {
+  await ctx.plugin(SopService, {
     defaultProvider: 'local',
     maxConcurrentTasks: 4,
     taskTimeoutMs: 30_000,
@@ -144,7 +144,7 @@ async function mount(
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
   })
-  const service = ctx.pipelines
+  const service = ctx.sops
   // A dispatch is one child Session; counting activations is the honest measure of
   // "did the scheduler start the task again", independent of model calls.
   ctx.on('agent/created', ({ agent }) => {
@@ -168,7 +168,7 @@ async function mount(
  * @param runId - the run to follow.
  * @returns the final view.
  */
-async function waitForSettled(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForSettled(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const view = service.getRun(agent, runId)
     if (view.status !== 'running') return view
@@ -434,7 +434,7 @@ describe('resuming a run', () => {
     const { root, service, dispose } = await mount(() => ({ text: 'x' }))
     try {
       await expect(service.resumeRun(root, { runId: 'run-nope' }))
-        .rejects.toMatchObject({ code: 'PIPELINE_RUN_NOT_FOUND' })
+        .rejects.toMatchObject({ code: 'SOP_RUN_NOT_FOUND' })
     } finally {
       await dispose()
     }
@@ -500,7 +500,7 @@ describe('the failure kinds the executor reports', () => {
       await expect(service.createTemplate({
         name: 'missing-provider',
         tasks: [{ id: 'a', do: 'work', agent: 'ghost-provider' }],
-      })).rejects.toMatchObject({ code: 'PIPELINE_PROVIDER_UNAVAILABLE' })
+      })).rejects.toMatchObject({ code: 'SOP_PROVIDER_UNAVAILABLE' })
       expect(root).toBeDefined()
     } finally {
       await dispose()

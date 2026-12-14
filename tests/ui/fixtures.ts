@@ -1,7 +1,7 @@
 /**
  * Catalog fixtures for the browser harness: enough templates and runs that the
  * page is taller than the viewport, which is the condition every check needs.
- * @module dsh-pipeline/tests/ui/fixtures
+ * @module dsh-sop/tests/ui/fixtures
  */
 
 /** One template with a twelve-node chain: the plan the sheet must keep legible. */

@@ -1,8 +1,8 @@
 /**
- * The `pipeline` Session projection: rebuilds run state from `plugin:dsh-pipeline/*`
+ * The `sop` Session projection: rebuilds run state from `plugin:dsh-sop/*`
  * records and exposes it as a client view. Records before a fork cut are ignored:
  * a run belongs to the Session that started it.
- * @module dsh-pipeline/projection
+ * @module dsh-sop/projection
  */
 
 import { z } from 'zod'
@@ -11,6 +11,15 @@ import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import { pluginRecordOf } from '@deepseek-ai/dsh-session'
 import { checkRecordSchema, expansionSnapshotSchema, gateRecordSchema, runRecordSchema, runStatusRecordSchema, taskRecordSchema } from './records.ts'
 import type { GateView } from './types.ts'
+
+/** Record type prefix this plugin writes. */
+const RECORD_PREFIX = 'plugin:dsh-sop/'
+/**
+ * Prefix the plugin wrote before it was renamed from dsh-pipeline. Session logs
+ * are durable, so a Session from before the rename still replays its runs only
+ * if these records fold too; nothing writes this prefix any more.
+ */
+const LEGACY_RECORD_PREFIX = 'plugin:dsh-pipeline/'
 
 /** Runs retained per Session; older runs fall out of memory-only projection state. */
 const MAX_RUNS = 50
@@ -138,13 +147,13 @@ export const stateSchema = z.object({
 })
 
 /** Rebuilt run state for one Session. */
-export type PipelineState = z.infer<typeof stateSchema>
+export type SopState = z.infer<typeof stateSchema>
 /** The wire view: exactly the runs, with no Session bookkeeping or expansion snapshot. */
-export type PipelineView = z.infer<typeof wireSchema>
+export type SopView = z.infer<typeof wireSchema>
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    pipeline: PipelineView
+    sop: SopView
   }
 }
 
@@ -253,8 +262,11 @@ function ancestryOf(taskId: string, byId: ReadonlyMap<string, ProjectedTask>): s
  * @param time - event time, used as the run and task timestamp.
  * @returns updated state, or the original reference for an unknown or invalid record.
  */
-export function foldRecord(state: PipelineState, type: string, data: unknown, time: number): PipelineState {
-  if (type === 'plugin:dsh-pipeline/run') {
+export function foldRecord(state: SopState, type: string, data: unknown, time: number): SopState {
+  const kind = type.startsWith(LEGACY_RECORD_PREFIX)
+    ? `${RECORD_PREFIX}${type.slice(LEGACY_RECORD_PREFIX.length)}`
+    : type
+  if (kind === 'plugin:dsh-sop/run') {
     const { data: record } = runRecordSchema.safeParse(data)
     if (record === undefined || state.runs.some(run => run.runId === record.runId)) return state
     const runs: ProjectedRun[] = [...state.runs, {
@@ -278,7 +290,7 @@ export function foldRecord(state: PipelineState, type: string, data: unknown, ti
     }]
     return { ...state, runs: runs.slice(-MAX_RUNS) }
   }
-  if (type === 'plugin:dsh-pipeline/task') {
+  if (kind === 'plugin:dsh-sop/task') {
     const { data: record } = taskRecordSchema.safeParse(data)
     if (record === undefined) return state
     const index = state.runs.findIndex(run => run.runId === record.runId)
@@ -293,7 +305,7 @@ export function foldRecord(state: PipelineState, type: string, data: unknown, ti
       runs: state.runs.map((item, position) => position === index ? next : item),
     }
   }
-  if (type === 'plugin:dsh-pipeline/check') {
+  if (kind === 'plugin:dsh-sop/check') {
     const { data: record } = checkRecordSchema.safeParse(data)
     if (record === undefined) return state
     const index = state.runs.findIndex(run => run.runId === record.runId)
@@ -323,14 +335,14 @@ export function foldRecord(state: PipelineState, type: string, data: unknown, ti
       runs: state.runs.map((item, position) => position === index ? { ...run, tasks } : item),
     }
   }
-  if (type === 'plugin:dsh-pipeline/gate') {
+  if (kind === 'plugin:dsh-sop/gate') {
     // Validated so a malformed decision record is dropped rather than trusted;
     // the run's own state already reflects whatever the decision did.
     const { data: record } = gateRecordSchema.safeParse(data)
     if (record === undefined) return state
     return state
   }
-  if (type === 'plugin:dsh-pipeline/status') {
+  if (kind === 'plugin:dsh-sop/status') {
     const { data: record } = runStatusRecordSchema.safeParse(data)
     if (record === undefined) return state
     const index = state.runs.findIndex(run => run.runId === record.runId)
@@ -346,14 +358,14 @@ export function foldRecord(state: PipelineState, type: string, data: unknown, ti
 }
 
 /**
- * Build the `pipeline` projection.
+ * Build the `sop` projection.
  * @returns the projection definition registered by the service.
  */
-export function createProjection(): ProjectionDefinition<'pipeline', PipelineState> & {
-  wire: NonNullable<ProjectionDefinition<'pipeline', PipelineState>['wire']>
+export function createProjection(): ProjectionDefinition<'sop', SopState> & {
+  wire: NonNullable<ProjectionDefinition<'sop', SopState>['wire']>
 } {
   return {
-    key: 'pipeline',
+    key: 'sop',
     // 8: a run may execute an expanded graph, so it carries the spliced versions
     // and (host-side) the recorded snapshot a resume rebuilds from.
     // 7: each task also carries the owner its template declared.

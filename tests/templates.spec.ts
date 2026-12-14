@@ -297,33 +297,33 @@ describe('template references', () => {
   it('accepts a task that references another template instead of carrying a do', () => {
     const tasks: TaskDefinition[] = [
       { id: 'draft', do: 'write' },
-      { id: 'check', subPipeline: { templateId: 'fact-check' }, depends_on: ['draft'] },
+      { id: 'check', subSop: { templateId: 'fact-check' }, depends_on: ['draft'] },
     ]
-    expect(taskDefinitionSchema.parse(tasks[1] as TaskDefinition).subPipeline).toEqual({ templateId: 'fact-check' })
+    expect(taskDefinitionSchema.parse(tasks[1] as TaskDefinition).subSop).toEqual({ templateId: 'fact-check' })
     expect(validateTemplate(tasks)).toEqual([])
   })
 
   it('rejects a task that declares both a do and a reference, or neither', () => {
-    const both: TaskDefinition = { id: 'a', do: 'work', subPipeline: { templateId: 'b' } }
-    expect(validateTemplate([both]).join(' ')).toContain('declare only one of `do`, `subPipeline`, or `checks`')
+    const both: TaskDefinition = { id: 'a', do: 'work', subSop: { templateId: 'b' } }
+    expect(validateTemplate([both]).join(' ')).toContain('declare only one of `do`, `subSop`, or `checks`')
     const neither: TaskDefinition = { id: 'a' }
-    expect(validateTemplate([neither]).join(' ')).toContain('needs a `do` instruction, a `subPipeline` reference, or `checks`')
+    expect(validateTemplate([neither]).join(' ')).toContain('needs a `do` instruction, a `subSop` reference, or `checks`')
   })
 
   it('rejects execution settings on a reference, naming the field', () => {
     const violations = validateTemplate([
-      { id: 'check', subPipeline: { templateId: 'fact-check' }, retry: { maxAttempts: 2 }, human: true, owner: 'team' },
+      { id: 'check', subSop: { templateId: 'fact-check' }, retry: { maxAttempts: 2 }, human: true, owner: 'team' },
     ])
     const text = violations.join('\n')
-    expect(text).toContain('sub-pipeline reference cannot set `retry`')
+    expect(text).toContain('sub-sop reference cannot set `retry`')
     expect(text).toContain('cannot set `human`')
     expect(text).toContain('cannot set `owner`')
   })
 
   it('stores a reference version only when pinned', () => {
-    const parsed = taskDefinitionSchema.parse({ id: 'check', subPipeline: { templateId: 'fact-check' } })
-    expect(parsed.subPipeline?.version).toBeUndefined()
-    expect(() => taskDefinitionSchema.parse({ id: 'check', subPipeline: { templateId: 'fact-check', version: 0 } })).toThrow()
+    const parsed = taskDefinitionSchema.parse({ id: 'check', subSop: { templateId: 'fact-check' } })
+    expect(parsed.subSop?.version).toBeUndefined()
+    expect(() => taskDefinitionSchema.parse({ id: 'check', subSop: { templateId: 'fact-check', version: 0 } })).toThrow()
   })
 })
 

@@ -1,30 +1,30 @@
 /**
- * Typed pipeline failures. Codes are stable so tools and callers route on `code`, never on messages.
- * @module dsh-pipeline/errors
+ * Typed SOP failures. Codes are stable so tools and callers route on `code`, never on messages.
+ * @module dsh-sop/errors
  */
 
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
 /** Machine-routable failure kinds. */
-export type PipelineErrorCode =
-  | 'PIPELINE_TEMPLATE_INVALID'
-  | 'PIPELINE_TEMPLATE_NOT_FOUND'
-  | 'PIPELINE_RUN_NOT_FOUND'
-  | 'PIPELINE_PROVIDER_UNAVAILABLE'
-  | 'PIPELINE_CAPABILITY_UNAVAILABLE'
-  | 'PIPELINE_TEMPLATE_ARCHIVED'
-  | 'PIPELINE_CONFIRMATION_UNAVAILABLE'
-  | 'PIPELINE_CONFIRMATION_DECLINED'
-  | 'PIPELINE_RUN_CONFLICT'
-  | 'PIPELINE_RUN_NOT_RESUMABLE'
-  | 'PIPELINE_GATE_NOT_OPEN'
-  | 'PIPELINE_GATE_TARGET_INVALID'
-  | 'PIPELINE_GATE_UNSETTLED'
-  | 'PIPELINE_SUBPIPELINE_INVALID'
+export type SopErrorCode =
+  | 'SOP_TEMPLATE_INVALID'
+  | 'SOP_TEMPLATE_NOT_FOUND'
+  | 'SOP_RUN_NOT_FOUND'
+  | 'SOP_PROVIDER_UNAVAILABLE'
+  | 'SOP_CAPABILITY_UNAVAILABLE'
+  | 'SOP_TEMPLATE_ARCHIVED'
+  | 'SOP_CONFIRMATION_UNAVAILABLE'
+  | 'SOP_CONFIRMATION_DECLINED'
+  | 'SOP_RUN_CONFLICT'
+  | 'SOP_RUN_NOT_RESUMABLE'
+  | 'SOP_GATE_NOT_OPEN'
+  | 'SOP_GATE_TARGET_INVALID'
+  | 'SOP_GATE_UNSETTLED'
+  | 'SOP_REFERENCE_INVALID'
 
-/** Typed error for pipeline failures. */
-export class PipelineError extends HarnessError {
-  override readonly code: PipelineErrorCode
+/** Typed error for SOP failures. */
+export class SopError extends HarnessError {
+  override readonly code: SopErrorCode
   /**
    * Every violation behind this failure, in walk order, path-qualified.
    *
@@ -39,9 +39,9 @@ export class PipelineError extends HarnessError {
    * @param code - stable failure kind.
    * @param options - optional cause and the violations behind the failure.
    */
-  constructor(message: string, code: PipelineErrorCode, options?: ErrorOptions & { violations?: readonly string[] }) {
+  constructor(message: string, code: SopErrorCode, options?: ErrorOptions & { violations?: readonly string[] }) {
     super(message, code, options)
-    this.name = 'PipelineError'
+    this.name = 'SopError'
     this.code = code
     this.violations = options?.violations ?? [message]
   }

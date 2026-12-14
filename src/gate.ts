@@ -5,13 +5,13 @@
  * through the same user-questions seam the template review uses: the run parks,
  * the card appears in the Session that owns the run, and the answer lands
  * directly on the scheduler. The model is not in this loop at all — it may
- * still drive the same two decisions through `pipeline_run` when no card could
+ * still drive the same two decisions through `sop_run` when no card could
  * be shown, which is why "could not ask" must never mean "approved".
  *
  * Two questions, not one: the answer UI replaces a single-select choice with the
  * free-text field when a person types, so asking "which task" and "why" together
  * would lose the chosen task exactly when the reason matters most.
- * @module dsh-pipeline/gate
+ * @module dsh-sop/gate
  */
 
 import type { UserQuestions } from './confirm.ts'
@@ -24,9 +24,9 @@ export const GATE_APPROVE_LABEL = 'Approve and continue'
 export const GATE_ACCEPT_LABEL = 'Accept the rejected work'
 
 /** Question id for the decision itself. */
-const DECISION_ID = 'pipeline-gate-decision'
+const DECISION_ID = 'sop-gate-decision'
 /** Question id for the reason, which only a send-back needs. */
-const REASON_ID = 'pipeline-gate-reason'
+const REASON_ID = 'sop-gate-reason'
 
 /** How many send-back targets one card offers; the tool path handles the rest. */
 const TARGET_LIMIT = 10
@@ -76,7 +76,7 @@ export async function askGateDecision(
     questions: [
       {
         id: DECISION_ID,
-        header: 'Pipeline gate',
+        header: 'Sop gate',
         question: escalated
           ? `The checks on “${labelOf(request.gate.taskId)}” rejected this work and the automatic return budget is spent. Accept it as it stands, or send it back?`
           : `Task “${labelOf(request.gate.taskId)}” is done${round} and the run is waiting for you. Continue, or send the work back?`,

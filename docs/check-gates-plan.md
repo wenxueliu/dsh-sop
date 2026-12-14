@@ -57,8 +57,8 @@ export type CheckSpec =
 export type TaskDefinition = {
   // …existing fields
   do?: string
-  subPipeline?: SubPipelineRef
-  checks?: CheckSpec[]   // exactly one of do / subPipeline / checks
+  subSop?: SubSopRef
+  checks?: CheckSpec[]   // exactly one of do / subSop / checks
   maxReturns?: number    // default 2, capped by the host
 }
 ```
@@ -145,10 +145,10 @@ depends only on checks receives an empty `upstream`; preview warns.
 
 ## 5. Records, projection, index
 
-- New append-only record `plugin:dsh-pipeline/check`, one row per check per
+- New append-only record `plugin:dsh-sop/check`, one row per check per
   round: `{ version: 1, runId, taskId, round, index, kind, pass, cause?,
   target?, reason?, evidence?, exitCode?, stderrTail?, durationMs?, mechanical? }`.
-- `plugin:dsh-pipeline/task` gains `returns?: number`; the gate record gains
+- `plugin:dsh-sop/task` gains `returns?: number`; the gate record gains
   `escalated?: boolean`.
 - `src/records.ts` schemas extended; `src/projection.ts` folds check rows into a
   bounded `verdicts` summary on the task; `src/run-index.ts` bump to version 11
@@ -160,7 +160,7 @@ depends only on checks receives an empty `upstream`; preview warns.
 
 Blocking violations:
 
-- a task declares more than one of `do` / `subPipeline` / `checks`, or none;
+- a task declares more than one of `do` / `subSop` / `checks`, or none;
 - `checks` empty or more than 5; a check's `kind` unknown;
 - model check: empty rubric; no causes; duplicate cause ids; empty `when`;
 - script check: empty `run`; missing `onFail.target`; `timeout_ms` above the
@@ -168,7 +168,7 @@ Blocking violations:
 - any `causes[].target` / `onFail.target` that is not an ancestor of the check
   node, or is the check node itself;
 - a check node with empty `depends_on`; a check node whose dependency is another
-  check node; a check node that also sets `human`, `output`, or `subPipeline`;
+  check node; a check node that also sets `human`, `output`, or `subSop`;
 - a script check when `allowScriptChecks` is off or `ctx.shell` is absent;
 - model-check provider/preset capability, through the existing
   `inspectTaskConfig` path.
@@ -282,7 +282,7 @@ Each phase leaves the main branch green: `pnpm typecheck && pnpm test`.
 - The check group's children run under a bounded map (`maxParallelChecks`), not
   a bare `Promise.all`, so one node cannot exceed the host's concurrency budget.
 - `returns` is carried across `resume` and gate re-entry; the prior round history
-  is kept in the scheduler and in the `plugin:dsh-pipeline/check` records but is
+  is kept in the scheduler and in the `plugin:dsh-sop/check` records but is
   not replayed into a new run after a restart.
 - The catalog and projection carry `check`, `returns`, and one latest verdict per
   check; the full per-round history stays in the Session log.

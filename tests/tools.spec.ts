@@ -1,5 +1,5 @@
 /**
- * The `pipeline_template` gate, driven through the real tool registration.
+ * The `sop_template` gate, driven through the real tool registration.
  *
  * These tests exercise the contract the model actually faces: a preview writes
  * nothing, a create re-validates and then blocks on the user's approval, and a
@@ -50,7 +50,7 @@ const resumed: { runId: string; params?: unknown }[] = []
 const gates: { action: 'approve' | 'rework'; runId: string; taskId?: string; target?: string; feedback?: string }[] = []
 
 /**
- * Build a context whose tools register into a list and whose pipeline service
+ * Build a context whose tools register into a list and whose SOP service
  * records what it was asked to do.
  * @returns the registered tools and the recorded effects.
  */
@@ -66,7 +66,7 @@ function harness(): { tools: Map<string, RegisteredTool>; staged: string[]; clea
         return () => undefined
       },
     },
-    pipelines: {
+    sops: {
       listTemplates: (filter: { query?: string; includeArchived?: boolean } = {}) => {
         queries.push(filter)
         return []
@@ -161,12 +161,12 @@ const tasks = [
  * @returns the template tool, which every test drives.
  */
 function templateTool(tools: Map<string, RegisteredTool>): RegisteredTool {
-  const tool = tools.get('pipeline_template')
-  if (tool === undefined) throw new Error('pipeline_template was not registered')
+  const tool = tools.get('sop_template')
+  if (tool === undefined) throw new Error('sop_template was not registered')
   return tool
 }
 
-describe('pipeline_template', () => {
+describe('sop_template', () => {
   // The fixtures are module-level so a test reads like the call it drives; each
   // test therefore starts from an empty catalog, no staged draft, and no answer.
   beforeEach(() => {
@@ -208,7 +208,7 @@ describe('pipeline_template', () => {
     drafts.set('tech-article', {
       violations: [],
       warnings: [],
-      markdown: '# Pipeline “tech-article”',
+      markdown: '# Sop “tech-article”',
       draft: { name: 'tech-article', tasks },
       target: { version: 1 },
     })
@@ -240,7 +240,7 @@ describe('pipeline_template', () => {
     drafts.set('broken', { violations: ['tasks: a template needs at least one task'], warnings: [], markdown: '' })
     const error = await templateTool(tools).execute({ action: 'create', name: 'broken', tasks }, exec)
       .catch((cause: unknown) => cause) as { code: string; violations: string[] }
-    expect(error.code).toBe('PIPELINE_TEMPLATE_INVALID')
+    expect(error.code).toBe('SOP_TEMPLATE_INVALID')
     expect(error.violations).toEqual(['tasks: a template needs at least one task'])
     expect(staged).toHaveLength(0)
     expect(creates).toHaveLength(0)
@@ -249,10 +249,10 @@ describe('pipeline_template', () => {
   it('stages the draft, asks, and creates once approved', async () => {
     const { tools, staged, cleared } = harness()
     drafts.set('tech-article', {
-      violations: [], warnings: [], markdown: '# Pipeline “tech-article”',
+      violations: [], warnings: [], markdown: '# Sop “tech-article”',
       draft: { name: 'tech-article', tasks }, target: { version: 1 },
     })
-    answer = { id: 'pipeline-template-review', selected: ['Create'] }
+    answer = { id: 'sop-template-review', selected: ['Create'] }
     const result = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec) as {
       template: { name: string }
     }
@@ -267,13 +267,13 @@ describe('pipeline_template', () => {
   it('writes nothing when the user asks for changes', async () => {
     const { tools, cleared } = harness()
     drafts.set('tech-article', {
-      violations: [], warnings: [], markdown: '# Pipeline “tech-article”',
+      violations: [], warnings: [], markdown: '# Sop “tech-article”',
       draft: { name: 'tech-article', tasks }, target: { version: 1 },
     })
-    answer = { id: 'pipeline-template-review', selected: [], custom: 'add a fact-check task' }
+    answer = { id: 'sop-template-review', selected: [], custom: 'add a fact-check task' }
     const error = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec)
       .catch((cause: unknown) => cause) as { code: string; message: string }
-    expect(error.code).toBe('PIPELINE_CONFIRMATION_DECLINED')
+    expect(error.code).toBe('SOP_CONFIRMATION_DECLINED')
     expect(error.message).toContain('add a fact-check task')
     expect(creates).toHaveLength(0)
     expect(cleared).toEqual(['session-1'])
@@ -288,7 +288,7 @@ describe('pipeline_template', () => {
     answer = 'throw'
     const error = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec)
       .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('PIPELINE_CONFIRMATION_UNAVAILABLE')
+    expect(error.code).toBe('SOP_CONFIRMATION_UNAVAILABLE')
     expect(creates).toHaveLength(0)
   })
 
@@ -303,7 +303,7 @@ describe('pipeline_template', () => {
   })
 })
 
-describe('pipeline_template catalog management', () => {
+describe('sop_template catalog management', () => {
   beforeEach(() => {
     drafts.clear()
     creates.length = 0
@@ -353,7 +353,7 @@ describe('pipeline_template catalog management', () => {
 
   it('archives only after the user approves', async () => {
     const { tools } = harness()
-    answer = { id: 'pipeline-template-archive', selected: ['Archive'] }
+    answer = { id: 'sop-template-archive', selected: ['Archive'] }
     const result = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-1' }, exec) as {
       template: { archived: boolean }
     }
@@ -364,10 +364,10 @@ describe('pipeline_template catalog management', () => {
 
   it('writes nothing when the archive is cancelled', async () => {
     const { tools } = harness()
-    answer = { id: 'pipeline-template-archive', selected: ['Cancel'] }
+    answer = { id: 'sop-template-archive', selected: ['Cancel'] }
     const error = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-1' }, exec)
       .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('PIPELINE_CONFIRMATION_DECLINED')
+    expect(error.code).toBe('SOP_CONFIRMATION_DECLINED')
     expect(archived).toHaveLength(0)
   })
 
@@ -377,7 +377,7 @@ describe('pipeline_template catalog management', () => {
     // seam is consulted, so an already-retired template never re-prompts.
     const error = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-done' }, exec)
       .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('PIPELINE_TEMPLATE_INVALID')
+    expect(error.code).toBe('SOP_TEMPLATE_INVALID')
     expect(asked).toHaveLength(0)
     expect(archived).toHaveLength(0)
   })
@@ -401,7 +401,7 @@ describe('pipeline_template catalog management', () => {
   })
 })
 
-describe('pipeline_run', () => {
+describe('sop_run', () => {
   beforeEach(() => {
     started.length = 0
     resumed.length = 0
@@ -413,8 +413,8 @@ describe('pipeline_run', () => {
    * @returns the run tool.
    */
   const runTool = (tools: Map<string, RegisteredTool>): RegisteredTool => {
-    const tool = tools.get('pipeline_run')
-    if (tool === undefined) throw new Error('pipeline_run was not registered')
+    const tool = tools.get('sop_run')
+    if (tool === undefined) throw new Error('sop_run was not registered')
     return tool
   }
 
@@ -482,7 +482,7 @@ describe('pipeline_run', () => {
   it('carries a task authored with human: true into the created template', async () => {
     const { tools } = harness()
     drafts.set('gated', { violations: [], warnings: [], markdown: '# Gated', target: { version: 1 } })
-    answer = { id: 'pipeline-template-review', selected: ['Create'] }
+    answer = { id: 'sop-template-review', selected: ['Create'] }
     await templateTool(tools).execute({
       action: 'create',
       name: 'gated',
@@ -502,7 +502,7 @@ describe('pipeline_run', () => {
   it('carries an authored owner into the created template, and never invents one', async () => {
     const { tools } = harness()
     drafts.set('owned', { violations: [], warnings: [], markdown: '# Owned', target: { version: 1 } })
-    answer = { id: 'pipeline-template-review', selected: ['Create'] }
+    answer = { id: 'sop-template-review', selected: ['Create'] }
     await templateTool(tools).execute({
       action: 'create',
       name: 'owned',

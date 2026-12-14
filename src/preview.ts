@@ -7,7 +7,7 @@
  * task "reserch" (did you mean "research"?)`. The rendered markdown and the
  * staged draft are what the blocking confirmation then shows the user, so the
  * two halves of the loop read the same normalized object.
- * @module dsh-pipeline/preview
+ * @module dsh-sop/preview
  */
 
 import type { TaskDefaultsView, TaskDefinition } from './types.ts'
@@ -63,7 +63,7 @@ export interface StagedPreview {
  * tasks, and the edges as arrows.
  *
  * Plan review shows the first line as its title and the first paragraph as its
- * description, so the heading names the pipeline and the paragraph carries the
+ * description, so the heading names the SOP and the paragraph carries the
  * version line.
  * @param draft - the normalized draft.
  * @param target - where the draft would land.
@@ -72,7 +72,7 @@ export interface StagedPreview {
  */
 export function renderDraftMarkdown(draft: TemplateDraft, target: DraftTarget, warnings: readonly string[] = []): string {
   const lines: string[] = []
-  lines.push(`# Pipeline “${escapeInline(draft.name)}”`)
+  lines.push(`# Sop “${escapeInline(draft.name)}”`)
   const versionLine = target.templateId === undefined
     ? 'Creates a new template.'
     : `Adds version ${String(target.version)} to template \`${target.templateId}\`${target.currentVersion === undefined ? '' : `, which currently serves v${String(target.currentVersion)}`}. Version ${String(target.version)} becomes the one new runs use; earlier versions stay as they are.`
@@ -85,7 +85,7 @@ export function renderDraftMarkdown(draft: TemplateDraft, target: DraftTarget, w
   lines.push('| # | Task | Owner | Depends on | Runs on | Expected output | Gate |')
   lines.push('|---|---|---|---|---|---|---|')
   draft.tasks.forEach((task, index) => {
-    const reference = task.subPipeline
+    const reference = task.subSop
     const runsOn = reference === undefined
       ? [task.agent, task.model].filter((value): value is string => value !== undefined).join(' / ')
       : `splices \`${reference.templateId}\`${reference.version === undefined ? ' (current)' : ` v${String(reference.version)}`}`
@@ -105,10 +105,10 @@ export function renderDraftMarkdown(draft: TemplateDraft, target: DraftTarget, w
     ]
     lines.push(`| ${row.join(' | ')} |`)
   })
-  const references = draft.tasks.filter(task => task.subPipeline !== undefined)
+  const references = draft.tasks.filter(task => task.subSop !== undefined)
   if (references.length > 0) {
     lines.push('')
-    lines.push(`**Nested pipelines.** ${references.map(task => `\`${task.id}\``).join(', ')} splice another template version into this one when a run starts: the referenced tasks become ordinary nodes of the same run, under \`<reference id>.<task>\` ids, and the reference node itself runs nothing. A spliced template sees the run's parameters and, at its entry tasks, the outputs of the tasks the reference depends on. The run records the resolved versions, so retries, re-entry, and resume execute the same graph.`)
+    lines.push(`**Nested sops.** ${references.map(task => `\`${task.id}\``).join(', ')} splice another template version into this one when a run starts: the referenced tasks become ordinary nodes of the same run, under \`<reference id>.<task>\` ids, and the reference node itself runs nothing. A spliced template sees the run's parameters and, at its entry tasks, the outputs of the tasks the reference depends on. The run records the resolved versions, so retries, re-entry, and resume execute the same graph.`)
   }
   const edges = edgesOf(draft.tasks)
   if (edges.length > 0) {

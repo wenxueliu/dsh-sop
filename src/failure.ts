@@ -8,7 +8,7 @@
  * ([ADR 0006](../../docs/adr/0006-classify-only-observable-failures.md)). Everything
  * here is pure: the caller owns the retry policy, which reads {@link FailureEnvelope.retryable}
  * instead of parsing messages.
- * @module dsh-pipeline/failure
+ * @module dsh-sop/failure
  */
 
 /** Every failure kind this host can distinguish. */

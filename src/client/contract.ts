@@ -3,13 +3,13 @@
  * the package is built outside the harness workspace and does not compile against
  * the client packages' type graph. Names match the shipped slot contracts; a
  * mismatch is caught only by loading the bundle in `dsh web`.
- * @module dsh-pipeline/client/contract
+ * @module dsh-sop/client/contract
  */
 
-import type { PipelineKey } from './locales.ts'
+import type { SopKey } from './locales.ts'
 
 /** Translator bound to this bundle's namespace. */
-export type Translate = (key: PipelineKey) => string
+export type Translate = (key: SopKey) => string
 
 /** Lifecycle mode of a subagent child, as the host records it. */
 export type SubagentMode = 'one-shot' | 'continuable' | 'unknown'
@@ -55,11 +55,11 @@ export function subagentChatAddress(address: SubagentAddress): string {
 /** Props every Session-scoped slot receives from the slot runtime. */
 export interface SessionProps {
   /** Host-computed projection values addressed by key. */
-  useProjection: (key: 'pipeline') => unknown
+  useProjection: (key: 'sop') => unknown
 }
 
 /** Props of the right-sidebar panel body. */
-export type PipelinePanelProps = SessionProps & {
+export type SopPanelProps = SessionProps & {
   t: Translate
   /** The Session whose sidebar this panel is drawn in; the fallback parent of a task child. */
   sessionId: string
@@ -74,10 +74,10 @@ export type PipelinePanelProps = SessionProps & {
 }
 
 /** Props of the Session-header entry. */
-export type PipelineButtonProps = SessionProps & { t: Translate; openPanel: () => void }
+export type SopButtonProps = SessionProps & { t: Translate; openPanel: () => void }
 
-/** Props of the global Pipelines page: root-scoped, so no Session binding. */
-export interface WorkflowsPageProps {
+/** Props of the global SOPs page: root-scoped, so no Session binding. */
+export interface SopsPageProps {
   t: Translate
   /**
    * Show one Session in the main column. A task's child Session is addressed by
@@ -132,7 +132,7 @@ export interface SessionSummaryLike {
   cwd?: string
   /** Human-facing label, used when the row has no task to name it. */
   displayTitle?: string
-  /** Coarse origin; pipeline Sessions are all `subagent`. */
+  /** Coarse origin; SOP Sessions are all `subagent`. */
   origin?: 'subagent'
 }
 

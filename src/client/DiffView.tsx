@@ -1,12 +1,12 @@
 /**
  * Version diff view: what changed between two versions of one template.
  *
- * Editing a pipeline means appending a version, so the useful question is what
+ * Editing a SOP means appending a version, so the useful question is what
  * moved. This view answers it from the two version payloads the template detail
  * already carries — no extra request, and it works for versions that never ran.
  *
  * The comparison itself lives in `src/diff.ts` so it is unit-tested without a DOM.
- * @module dsh-pipeline/client/DiffView
+ * @module dsh-sop/client/DiffView
  */
 
 import { useMemo, useState } from 'react'
@@ -49,13 +49,13 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
     : undefined
 
   if (ordered.length < 2) {
-    return <p className="dsh-pipeline-pageNote">{t('diff.needsTwoVersions')}</p>
+    return <p className="dsh-sop-pageNote">{t('diff.needsTwoVersions')}</p>
   }
 
   return (
-    <div className="dsh-pipeline-diff">
-      <div className="dsh-pipeline-toolbar">
-        <label className="dsh-pipeline-diffPicker">
+    <div className="dsh-sop-diff">
+      <div className="dsh-sop-toolbar">
+        <label className="dsh-sop-diffPicker">
           <span>{t('diff.from')}</span>
           <select
             value={from}
@@ -69,7 +69,7 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
             ))}
           </select>
         </label>
-        <label className="dsh-pipeline-diffPicker">
+        <label className="dsh-sop-diffPicker">
           <span>{t('diff.to')}</span>
           <select
             value={to}
@@ -84,7 +84,7 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
           </select>
         </label>
         {diff === undefined ? null : (
-          <span className="dsh-pipeline-diffCounts">
+          <span className="dsh-sop-diffCounts">
             {summary(t, diff)}
           </span>
         )}
@@ -93,13 +93,13 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
       {diff === undefined
         ? null
         : diff.empty
-          ? <p className="dsh-pipeline-pageNote">{t('diff.empty')}</p>
+          ? <p className="dsh-sop-pageNote">{t('diff.empty')}</p>
           : (
-            <div className="dsh-pipeline-diffBody">
+            <div className="dsh-sop-diffBody">
               {diff.defaults.length === 0 ? null : (
-                <section className="dsh-pipeline-section">
-                  <header className="dsh-pipeline-sectionHead">
-                    <h2 className="dsh-pipeline-sectionTitle">{t('diff.defaultsTitle')}</h2>
+                <section className="dsh-sop-section">
+                  <header className="dsh-sop-sectionHead">
+                    <h2 className="dsh-sop-sectionTitle">{t('diff.defaultsTitle')}</h2>
                   </header>
                   <FieldList changes={diff.defaults} t={t} />
                 </section>
@@ -137,23 +137,23 @@ function summary(t: Translate, diff: ReturnType<typeof diffVersions>): string {
 function TaskSection({ title, tasks, t }: { title: string; tasks: readonly TaskDiff[]; t: Translate }) {
   if (tasks.length === 0) return null
   return (
-    <section className="dsh-pipeline-section">
-      <header className="dsh-pipeline-sectionHead">
-        <h2 className="dsh-pipeline-sectionTitle">{title}</h2>
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{title}</h2>
       </header>
-      <ul className="dsh-pipeline-diffList">
+      <ul className="dsh-sop-diffList">
         {tasks.map(task => (
-          <li key={task.id} className="dsh-pipeline-diffItem" data-kind={task.kind}>
+          <li key={task.id} className="dsh-sop-diffItem" data-kind={task.kind}>
             {/* A changed instruction is paragraphs long, so each task is a
                 disclosure: the list stays scannable, the full pair is one click in
                 and needs no script to open. */}
-            <details className="dsh-pipeline-diffDisclosure">
-              <summary className="dsh-pipeline-diffItemHead">
-                <span className="dsh-pipeline-mono">{task.id}</span>
-                <span className="dsh-pipeline-diffBadge" data-kind={task.kind}>{t(`diff.kind.${task.kind}`)}</span>
+            <details className="dsh-sop-diffDisclosure">
+              <summary className="dsh-sop-diffItemHead">
+                <span className="dsh-sop-mono">{task.id}</span>
+                <span className="dsh-sop-diffBadge" data-kind={task.kind}>{t(`diff.kind.${task.kind}`)}</span>
                 {task.changes.length === 0
                   ? null
-                  : <span className="dsh-pipeline-diffCount">{fieldNames(task.changes, t)}</span>}
+                  : <span className="dsh-sop-diffCount">{fieldNames(task.changes, t)}</span>}
               </summary>
               {task.changes.length === 0
                 ? null
@@ -186,12 +186,12 @@ function fieldNames(changes: readonly FieldChange[], t: Translate): string {
  */
 function FieldList({ changes, t }: { changes: readonly FieldChange[]; t: Translate }) {
   return (
-    <ul className="dsh-pipeline-diffFields">
+    <ul className="dsh-sop-diffFields">
       {changes.map(change => (
-        <li key={change.field} className="dsh-pipeline-diffField">
-          <span className="dsh-pipeline-diffFieldName">{t(`diff.field.${change.field}` as never) || change.field}</span>
-          <span className="dsh-pipeline-diffBefore" title={change.before}>{emptyMarker(change.before)}</span>
-            <span className="dsh-pipeline-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
+        <li key={change.field} className="dsh-sop-diffField">
+          <span className="dsh-sop-diffFieldName">{t(`diff.field.${change.field}` as never) || change.field}</span>
+          <span className="dsh-sop-diffBefore" title={change.before}>{emptyMarker(change.before)}</span>
+            <span className="dsh-sop-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
         </li>
       ))}
     </ul>

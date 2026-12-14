@@ -29,7 +29,7 @@ import { apply as storageJson } from '@deepseek-ai/dsh-storage-json'
 import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import type { SubagentActivation } from '@deepseek-ai/dsh-subagent'
-import { PipelineService } from '../src/index.ts'
+import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
 
 /** Trivial turn script entry: one assistant text block, then the turn stops. */
@@ -86,14 +86,14 @@ class FixtureWorkingDirectory extends Service {
 interface Fixture {
   ctx: Context
   root: Agent
-  service: PipelineService
+  service: SopService
   modelCalls: () => number
   dispose: () => Promise<void>
 }
 
 /**
  * Mount the production loop and subagent services over a scripted adapter.
- * @returns the context, a root agent, and an initialized pipeline service.
+ * @returns the context, a root agent, and an initialized SOP service.
  */
 async function fixture(): Promise<Fixture> {
   const ctx = new Context()
@@ -113,7 +113,7 @@ async function fixture(): Promise<Fixture> {
     sessionId: brandString<SessionId>('container-test-root'),
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
-  const service = new PipelineService(ctx, { defaultProvider: 'local', taskTimeoutMs: 30_000 })
+  const service = new SopService(ctx, { defaultProvider: 'local', taskTimeoutMs: 30_000 })
   return {
     ctx,
     root,
@@ -132,13 +132,13 @@ type ContainerStarter = (
   runtimes: ReadonlyMap<string, { provider: string }>,
 ) => Promise<{ sessionId: SessionId; agent: Agent } | undefined>
 
-const startContainerOf = (service: PipelineService): ContainerStarter =>
+const startContainerOf = (service: SopService): ContainerStarter =>
   (service as unknown as { startContainer: ContainerStarter }).startContainer.bind(service)
 
 /** The dispatch-time guard this suite drives: the run's live container, if any. */
 type LiveContainer = (container: { agent: Agent } | undefined) => Agent | undefined
 
-const liveContainerOf = (service: PipelineService): LiveContainer =>
+const liveContainerOf = (service: SopService): LiveContainer =>
   (service as unknown as { liveContainer: LiveContainer }).liveContainer.bind(service)
 
 /** A run's resolved task runtimes: two nodes on the local provider. */
@@ -342,7 +342,7 @@ interface MountedFixture extends Fixture {
 }
 
 /**
- * Mount the whole pipeline plugin, not just the private container helper.
+ * Mount the whole SOP plugin, not just the private container helper.
  *
  * A run of two nodes only proves the residency contract if the scheduler, the
  * container, and the task executor all run for real — that is the arrangement
@@ -350,7 +350,7 @@ interface MountedFixture extends Fixture {
  * @returns the mounted service plus a helper that waits for a run to finish.
  */
 async function mountedFixture(): Promise<MountedFixture> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-pipeline-container-'))
+  const directory = await mkdtemp(join(tmpdir(), 'dsh-sop-container-'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -371,7 +371,7 @@ async function mountedFixture(): Promise<MountedFixture> {
     sessionId: brandString<SessionId>('container-run-root'),
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
-  await ctx.plugin(PipelineService, {
+  await ctx.plugin(SopService, {
     defaultProvider: 'local',
     maxConcurrentTasks: 4,
     taskTimeoutMs: 30_000,
@@ -384,7 +384,7 @@ async function mountedFixture(): Promise<MountedFixture> {
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
   })
-  const service = ctx.pipelines
+  const service = ctx.sops
   return {
     ctx,
     root,
@@ -397,12 +397,12 @@ async function mountedFixture(): Promise<MountedFixture> {
 
 /**
  * Poll one run until it reports a terminal status.
- * @param service - the mounted pipeline service.
+ * @param service - the mounted SOP service.
  * @param agent - the agent that started the run.
  * @param runId - the run to follow.
  * @returns the final run view.
  */
-async function waitForSettledRun(service: PipelineService, agent: Agent, runId: string): Promise<RunView> {
+async function waitForSettledRun(service: SopService, agent: Agent, runId: string): Promise<RunView> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const view = service.getRun(agent, runId)
     if (view.status !== 'running') return view

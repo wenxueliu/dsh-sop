@@ -8,7 +8,7 @@
  * The scheduler itself does not decide whether to retry — its caller owns the policy
  * and answers through {@link DagRunOptions.decideRetry} — so the ordering rules stay
  * testable with no policy, no clock, and no provider in sight.
- * @module dsh-pipeline/run
+ * @module dsh-sop/run
  */
 
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

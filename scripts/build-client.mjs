@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build the browser half (`src/client/index.ts`) into `lib/client.js`, the
- * prebuilt bundle the Web client serves as `/plugins/dsh-pipeline/client.js`.
+ * prebuilt bundle the Web client serves as `/plugins/dsh-sop/client.js`.
  *
  * The harness's client build preset is not published, so this reproduces the
  * wrapper the module loader expects: `window.__ModuleLoader__.load({ id, meta,
@@ -45,7 +45,7 @@ const result = await build({
 })
 
 const produced = result.outputFiles[0]?.text
-if (produced === undefined) throw new Error('dsh-pipeline: esbuild produced no bundle')
+if (produced === undefined) throw new Error('dsh-sop: esbuild produced no bundle')
 const css = readFileSync(stylesheet, 'utf8')
 const body = produced.trimEnd().replace(/^"use strict";\n/, '')
 const indented = body.split('\n').map(line => `    ${line}`).join('\n')
@@ -54,7 +54,7 @@ const indented = body.split('\n').map(line => `    ${line}`).join('\n')
 // through `ctx.effect`, so unloading the plugin removes it. A `meta().
 // stylesheets` declaration is ignored by the module loader.
 const file = `window.__ModuleLoader__.load({
-  id: 'dsh-pipeline',
+  id: 'dsh-sop',
   meta() {
     return {}
   },
@@ -70,4 +70,4 @@ ${indented}
 
 mkdirSync(dirname(output), { recursive: true })
 writeFileSync(output, file)
-console.log(`dsh-pipeline: wrote ${output}`)
+console.log(`dsh-sop: wrote ${output}`)

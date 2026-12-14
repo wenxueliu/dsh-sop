@@ -1,8 +1,8 @@
 /**
- * `ctx.pipelines`: the template catalog and the run scheduler. Templates live in a
+ * `ctx.sops`: the template catalog and the run scheduler. Templates live in a
  * storage domain; runs are bound to the Session that started them and are rebuilt
- * from its log by the `pipeline` projection.
- * @module dsh-pipeline
+ * from its log by the `sop` projection.
+ * @module dsh-sop
  */
 
 import { randomUUID } from 'node:crypto'
@@ -18,7 +18,7 @@ import { appendPluginRecord, SessionId } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { PipelineError } from './errors.ts'
+import { SopError } from './errors.ts'
 import { parseVerdict, renderCheckPrompt, validateVerdict } from './check.ts'
 import type { CheckHistoryEntry, CheckResult } from './check.ts'
 import { agentOptionsOf, resolveTaskConfig, toTaskRuntimeConfig } from './config.ts'
@@ -29,7 +29,7 @@ import { askGateDecision } from './gate.ts'
 import type { UserQuestions } from './confirm.ts'
 import { registerRoutes } from './http.ts'
 import { createProjection } from './projection.ts'
-import type { PipelineState, ProjectedRun } from './projection.ts'
+import type { SopState, ProjectedRun } from './projection.ts'
 import { planResume } from './resume.ts'
 import { backoffFor, resolveRetry, shouldRetry } from './retry.ts'
 import type { ResolvedRetry, RetryCeiling } from './retry.ts'
@@ -57,8 +57,8 @@ import type {
   TemplateView,
 } from './types.ts'
 
-export { PipelineError } from './errors.ts'
-export type { PipelineErrorCode } from './errors.ts'
+export { SopError } from './errors.ts'
+export type { SopErrorCode } from './errors.ts'
 export { DagRun } from './run.ts'
 export type { DagRunOptions, GateDecision, GateHandler, OpenGate, TaskAdoption, TaskOutcome, TaskTransition } from './run.ts'
 export { FAILURE_KINDS, classifyFailure } from './failure.ts'
@@ -75,7 +75,7 @@ export * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    pipelines: PipelineService
+    sops: SopService
   }
 }
 
@@ -125,7 +125,7 @@ const createInputSchema = zod.object({
   defaults: templateDefaultsSchema.optional(),
 })
 
-/** Everything {@link PipelineService.launch} needs, once the version is chosen. */
+/** Everything {@link SopService.launch} needs, once the version is chosen. */
 interface LaunchPlan {
   /** The stored template the run belongs to. */
   record: TemplateRecord
@@ -158,8 +158,8 @@ interface LaunchPlan {
   expansion?: ExpansionSnapshot | undefined
 }
 
-/** The pipeline service. */
-export class PipelineService extends Service {
+/** The SOP service. */
+export class SopService extends Service {
   static inject = ['agents', 'sessionProjections', 'sessions', 'subagents', 'storageDomain']
 
   /** Loader schema; defaults match the constructor's fallbacks. */
@@ -182,7 +182,7 @@ export class PipelineService extends Service {
   private readonly retryCeiling: RetryCeiling
   private domain!: Domain<typeof templatesDomain>
   private runs!: Domain<typeof runsDomain>
-  private projection!: ProjectionHandle<PipelineState>
+  private projection!: ProjectionHandle<SopState>
   private readonly live = new Map<string, { session: Session; dag: DagRun; completion: Promise<void> }>()
   /** Host-wide run catalog in memory; see {@link loadIndex}. */
   private readonly indexRows = new Map<string, RunIndexRecord>()
@@ -213,7 +213,7 @@ export class PipelineService extends Service {
    * @throws when a numeric bound is not a positive safe integer.
    */
   constructor(ctx: Context, config: Partial<Config> = {}) {
-    super(ctx, 'pipelines')
+    super(ctx, 'sops')
     const maxConcurrentTasks = config.maxConcurrentTasks ?? 4
     const taskTimeoutMs = config.taskTimeoutMs ?? 7_200_000
     const maxTaskAttempts = config.maxTaskAttempts ?? 5
@@ -224,31 +224,31 @@ export class PipelineService extends Service {
     const maxParallelChecks = config.maxParallelChecks ?? 4
     const maxCheckTimeoutMs = config.maxCheckTimeoutMs ?? 600_000
     if (!Number.isSafeInteger(maxConcurrentTasks) || maxConcurrentTasks < 1) {
-      throw new Error(`dsh-pipeline: maxConcurrentTasks must be a positive integer, got ${String(maxConcurrentTasks)}`)
+      throw new Error(`dsh-sop: maxConcurrentTasks must be a positive integer, got ${String(maxConcurrentTasks)}`)
     }
     if (!Number.isFinite(taskTimeoutMs) || taskTimeoutMs <= 0) {
-      throw new Error(`dsh-pipeline: taskTimeoutMs must be a positive number, got ${String(taskTimeoutMs)}`)
+      throw new Error(`dsh-sop: taskTimeoutMs must be a positive number, got ${String(taskTimeoutMs)}`)
     }
     if (!Number.isSafeInteger(maxTaskAttempts) || maxTaskAttempts < 1) {
-      throw new Error(`dsh-pipeline: maxTaskAttempts must be a positive integer, got ${String(maxTaskAttempts)}`)
+      throw new Error(`dsh-sop: maxTaskAttempts must be a positive integer, got ${String(maxTaskAttempts)}`)
     }
     if (!Number.isFinite(maxRetryBackoffMs) || maxRetryBackoffMs < 0) {
-      throw new Error(`dsh-pipeline: maxRetryBackoffMs must be a non-negative number, got ${String(maxRetryBackoffMs)}`)
+      throw new Error(`dsh-sop: maxRetryBackoffMs must be a non-negative number, got ${String(maxRetryBackoffMs)}`)
     }
     if (!Number.isSafeInteger(maxNestedDepth) || maxNestedDepth < 0 || maxNestedDepth > 8) {
-      throw new Error(`dsh-pipeline: maxNestedDepth must be an integer between 0 and 8, got ${String(maxNestedDepth)}`)
+      throw new Error(`dsh-sop: maxNestedDepth must be an integer between 0 and 8, got ${String(maxNestedDepth)}`)
     }
     if (!Number.isSafeInteger(maxExpandedTasks) || maxExpandedTasks < 1) {
-      throw new Error(`dsh-pipeline: maxExpandedTasks must be a positive integer, got ${String(maxExpandedTasks)}`)
+      throw new Error(`dsh-sop: maxExpandedTasks must be a positive integer, got ${String(maxExpandedTasks)}`)
     }
     if (!Number.isSafeInteger(maxCheckReturns) || maxCheckReturns < 0 || maxCheckReturns > 5) {
-      throw new Error(`dsh-pipeline: maxCheckReturns must be an integer between 0 and 5, got ${String(maxCheckReturns)}`)
+      throw new Error(`dsh-sop: maxCheckReturns must be an integer between 0 and 5, got ${String(maxCheckReturns)}`)
     }
     if (!Number.isSafeInteger(maxParallelChecks) || maxParallelChecks < 1 || maxParallelChecks > 8) {
-      throw new Error(`dsh-pipeline: maxParallelChecks must be an integer between 1 and 8, got ${String(maxParallelChecks)}`)
+      throw new Error(`dsh-sop: maxParallelChecks must be an integer between 1 and 8, got ${String(maxParallelChecks)}`)
     }
     if (!Number.isFinite(maxCheckTimeoutMs) || maxCheckTimeoutMs <= 0) {
-      throw new Error(`dsh-pipeline: maxCheckTimeoutMs must be a positive number, got ${String(maxCheckTimeoutMs)}`)
+      throw new Error(`dsh-sop: maxCheckTimeoutMs must be a positive number, got ${String(maxCheckTimeoutMs)}`)
     }
     this.resolved = {
       defaultProvider: config.defaultProvider ?? 'spawn',
@@ -268,15 +268,15 @@ export class PipelineService extends Service {
 
   protected async [Service.init](): Promise<void> {
     this.domain = await this.ctx.storageDomain.open(templatesDomain)
-    this.ctx.effect(() => () => this.domain.close(), 'dsh-pipeline.templates')
+    this.ctx.effect(() => () => this.domain.close(), 'dsh-sop.templates')
     this.runs = await this.ctx.storageDomain.open(runsDomain)
-    this.ctx.effect(() => () => this.runs.close(), 'dsh-pipeline.runs-index')
+    this.ctx.effect(() => () => this.runs.close(), 'dsh-sop.runs-index')
     this.projection = await this.ctx.sessionProjections.register(createProjection())
     this.ctx.effect(() => () => {
       const runs = [...this.live.values()]
       for (const run of runs) run.dag.abort()
       return Promise.allSettled(runs.map(run => run.completion)).then(() => {})
-    }, 'dsh-pipeline.runs')
+    }, 'dsh-sop.runs')
     registerRoutes(this.ctx, this)
     // Rows a previous process left running cannot be revived here; close them.
     this.loadIndex()
@@ -310,7 +310,7 @@ export class PipelineService extends Service {
     }
     const violations = validateTemplate(parsed.tasks)
     if (parsed.templateId !== undefined && existing === undefined) {
-      violations.push(`template_id: unknown pipeline template "${parsed.templateId}"; omit template_id to create a new one, or pass an id from action "list"`)
+      violations.push(`template_id: unknown sop template "${parsed.templateId}"; omit template_id to create a new one, or pass an id from action "list"`)
     }
     if (existing?.archived === true) {
       violations.push(`template_id: "${existing.id}" is archived; unarchive it before appending a version`)
@@ -351,7 +351,7 @@ export class PipelineService extends Service {
     name: string,
     versionNumber: number,
   ): string[] {
-    if (!tasks.some(task => task.subPipeline !== undefined)) return []
+    if (!tasks.some(task => task.subSop !== undefined)) return []
     const version = {
       version: versionNumber,
       tasks: [...tasks],
@@ -386,7 +386,7 @@ export class PipelineService extends Service {
   private inspectTaskConfig(task: TaskDefinition, defaults: TaskDefaultsView | undefined): string[] {
     // A reference starts no child Session; its targets' providers are checked by
     // the run's expansion preflight instead.
-    if (task.subPipeline !== undefined) return []
+    if (task.subSop !== undefined) return []
     if (task.checks !== undefined) {
       const problems: string[] = []
       const script = this.scriptCheckProblem(task)
@@ -431,31 +431,31 @@ export class PipelineService extends Service {
    * Create a template, or append a version when `templateId` is set.
    * @param input - template identity and the task graph.
    * @returns the committed template.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_INVALID` for a bad graph,
-   *   `PIPELINE_TEMPLATE_NOT_FOUND` for an unknown `templateId`.
+   * @throws {@link SopError} `SOP_TEMPLATE_INVALID` for a bad graph,
+   *   `SOP_TEMPLATE_NOT_FOUND` for an unknown `templateId`.
    */
   createTemplate(input: CreateTemplateInput): Promise<TemplateView> {
     return this.serialize(async () => {
       const parsed = createInputSchema.safeParse(input)
       if (!parsed.success) {
         const violations = issueMessages('template', parsed.error.issues)
-        throw new PipelineError(violations.join('; '), 'PIPELINE_TEMPLATE_INVALID', { cause: parsed.error, violations })
+        throw new SopError(violations.join('; '), 'SOP_TEMPLATE_INVALID', { cause: parsed.error, violations })
       }
       const violations = validateTemplate(parsed.data.tasks)
       if (violations.length > 0) {
-        throw new PipelineError(violations.join('; '), 'PIPELINE_TEMPLATE_INVALID', { violations })
+        throw new SopError(violations.join('; '), 'SOP_TEMPLATE_INVALID', { violations })
       }
       const table = this.domain.table('templates')
       const existing = parsed.data.templateId === undefined ? undefined : table.get(parsed.data.templateId)
       if (parsed.data.templateId !== undefined && existing === undefined) {
-        throw new PipelineError(`unknown pipeline template "${parsed.data.templateId}"`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+        throw new SopError(`unknown sop template "${parsed.data.templateId}"`, 'SOP_TEMPLATE_NOT_FOUND')
       }
       // An archived template is out of the working set entirely: appending a
       // version would create one no run could start. Unarchive first.
       if (existing?.archived === true) {
-        throw new PipelineError(
-          `pipeline template "${existing.id}" is archived; unarchive it with pipeline_template action "unarchive" before appending a version`,
-          'PIPELINE_TEMPLATE_ARCHIVED',
+        throw new SopError(
+          `sop template "${existing.id}" is archived; unarchive it with sop_template action "unarchive" before appending a version`,
+          'SOP_TEMPLATE_ARCHIVED',
         )
       }
       // A reference is checked before anything is written: a template that names
@@ -469,13 +469,13 @@ export class PipelineService extends Service {
         existing === undefined ? 1 : existing.currentVersion + 1,
       )
       if (reference.length > 0) {
-        throw new PipelineError(reference.join('; '), 'PIPELINE_TEMPLATE_INVALID', { violations: reference })
+        throw new SopError(reference.join('; '), 'SOP_TEMPLATE_INVALID', { violations: reference })
       }
       // Refuse a template no run could start. The same check runs at run start,
       // but a catalog entry that can never execute is worse than a rejected create.
       const capability = parsed.data.tasks.flatMap(task => this.inspectTaskConfig(task, parsed.data.defaults))
       if (capability.length > 0) {
-        throw new PipelineError(capability.join('; '), 'PIPELINE_PROVIDER_UNAVAILABLE', { violations: capability })
+        throw new SopError(capability.join('; '), 'SOP_PROVIDER_UNAVAILABLE', { violations: capability })
       }
       const record = buildTemplateRecord(
         existing,
@@ -512,7 +512,7 @@ export class PipelineService extends Service {
    * version and its history, refuses new runs, and can be unarchived.
    * @param id - the template to archive.
    * @returns the archived template with `archived: true`.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` when the id is unknown.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   async archiveTemplate(id: string): Promise<TemplateView> {
     return this.setArchived(id, true)
@@ -522,7 +522,7 @@ export class PipelineService extends Service {
    * Return an archived template to the working set.
    * @param id - the template to restore.
    * @returns the restored template with `archived: false`.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` when the id is unknown.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   async unarchiveTemplate(id: string): Promise<TemplateView> {
     return this.setArchived(id, false)
@@ -537,16 +537,16 @@ export class PipelineService extends Service {
    * @param id - the template to edit.
    * @param patch - the fields to change; `undefined` leaves a field as it is.
    * @returns the updated template.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` when the id is unknown.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   async updateTemplate(id: string, patch: { name?: string | undefined; description?: string | undefined }): Promise<TemplateView> {
     return this.serialize(async () => {
       const table = this.domain.table('templates')
       const existing = table.get(id)
-      if (existing === undefined) throw new PipelineError(`unknown pipeline template "${id}"`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+      if (existing === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
       if (patch.name === undefined && patch.description === undefined) return templateView(existing)
       const name = patch.name === undefined ? existing.name : patch.name.trim()
-      if (name === '') throw new PipelineError('a template name cannot be blank', 'PIPELINE_TEMPLATE_INVALID', { violations: ['name: a template name cannot be blank'] })
+      if (name === '') throw new SopError('a template name cannot be blank', 'SOP_TEMPLATE_INVALID', { violations: ['name: a template name cannot be blank'] })
       const record: TemplateRecord = {
         ...existing,
         name,
@@ -565,13 +565,13 @@ export class PipelineService extends Service {
    * @param id - the template to change.
    * @param archived - the value to store.
    * @returns the updated template.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` when the id is unknown.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   private setArchived(id: string, archived: boolean): Promise<TemplateView> {
     return this.serialize(async () => {
       const table = this.domain.table('templates')
       const existing = table.get(id)
-      if (existing === undefined) throw new PipelineError(`unknown pipeline template "${id}"`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+      if (existing === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
       const record: TemplateRecord = { ...existing, archived, updatedAt: Date.now() }
       await table.put(id, record)
       return templateView(record)
@@ -581,11 +581,11 @@ export class PipelineService extends Service {
   /**
    * @param id - template id.
    * @returns the template and all its versions.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` when the id is unknown.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   getTemplate(id: string): TemplateView {
     const record = this.domain.table('templates').get(id)
-    if (record === undefined) throw new PipelineError(`unknown pipeline template "${id}"`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+    if (record === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
     return templateView(record)
   }
 
@@ -594,14 +594,14 @@ export class PipelineService extends Service {
    * @param agent - the calling agent; the run belongs to its Session.
    * @param request - template selection and parameters.
    * @returns the run view as recorded, status `running`.
-   * @throws {@link PipelineError} for an unknown template/version or an unregistered provider.
+   * @throws {@link SopError} for an unknown template/version or an unregistered provider.
    */
   async startRun(agent: Agent, request: StartRunRequest): Promise<RunView> {
     const record = this.requireRunnableTemplate(request.templateId)
     const versionNumber = request.templateVersion ?? record.currentVersion
     const version = record.versions.find(item => item.version === versionNumber)
     if (version === undefined) {
-      throw new PipelineError(`template "${record.id}" has no version ${versionNumber}`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+      throw new SopError(`template "${record.id}" has no version ${versionNumber}`, 'SOP_TEMPLATE_NOT_FOUND')
     }
     return this.launch(agent, {
       record,
@@ -622,7 +622,7 @@ export class PipelineService extends Service {
    * @param agent - the calling agent; the predecessor must belong to its Session.
    * @param request - which run to continue, and the parameters it must have used.
    * @returns the new run view, status `running`, with `resumedFrom` set.
-   * @throws {@link PipelineError} when the run cannot be resumed.
+   * @throws {@link SopError} when the run cannot be resumed.
    */
   async resumeRun(agent: Agent, request: ResumeRunRequest): Promise<RunView> {
     const session = agent.session
@@ -630,12 +630,12 @@ export class PipelineService extends Service {
       this.projection.stateOf(session).runs.find(run => run.runId === request.runId)
     const initial = read()
     if (initial === undefined) {
-      throw new PipelineError(`unknown pipeline run "${request.runId}"`, 'PIPELINE_RUN_NOT_FOUND')
+      throw new SopError(`unknown sop run "${request.runId}"`, 'SOP_RUN_NOT_FOUND')
     }
     if (this.live.has(request.runId)) {
-      throw new PipelineError(
+      throw new SopError(
         `run ${request.runId} is still running; wait for it to settle, or abort it, before resuming`,
-        'PIPELINE_RUN_CONFLICT',
+        'SOP_RUN_CONFLICT',
       )
     }
     if (initial.status === 'running') {
@@ -650,9 +650,9 @@ export class PipelineService extends Service {
     const record = this.requireRunnableTemplate(predecessor.templateId)
     const version = record.versions.find(item => item.version === predecessor.templateVersion)
     if (version === undefined) {
-      throw new PipelineError(
+      throw new SopError(
         `template "${record.id}" no longer has version ${String(predecessor.templateVersion)}`,
-        'PIPELINE_TEMPLATE_NOT_FOUND',
+        'SOP_TEMPLATE_NOT_FOUND',
       )
     }
     // A run that expanded its template resumes against that recorded graph, not
@@ -662,9 +662,9 @@ export class PipelineService extends Service {
     if (predecessor.expansion !== undefined) {
       const rehydrated = rehydrateExpansion(predecessor.expansion, templateLookup(this.domain.table('templates')))
       if (!rehydrated.ok) {
-        throw new PipelineError(
+        throw new SopError(
           `run ${request.runId} cannot be resumed: ${rehydrated.violations[0] ?? 'its expanded graph is no longer rebuildable'}`,
-          'PIPELINE_RUN_NOT_RESUMABLE',
+          'SOP_RUN_NOT_RESUMABLE',
           { violations: rehydrated.violations },
         )
       }
@@ -688,9 +688,9 @@ export class PipelineService extends Service {
       predecessor.templateVersion,
     )
     if (!decision.ok) {
-      throw new PipelineError(
+      throw new SopError(
         `run ${request.runId} cannot be resumed: ${decision.message}`,
-        'PIPELINE_RUN_NOT_RESUMABLE',
+        'SOP_RUN_NOT_RESUMABLE',
         { violations: [decision.message] },
       )
     }
@@ -722,17 +722,17 @@ export class PipelineService extends Service {
    * Read the template a run may start from.
    * @param templateId - template id.
    * @returns the stored row.
-   * @throws {@link PipelineError} `PIPELINE_TEMPLATE_NOT_FOUND` or `PIPELINE_TEMPLATE_ARCHIVED`.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` or `SOP_TEMPLATE_ARCHIVED`.
    */
   private requireRunnableTemplate(templateId: string): TemplateRecord {
     const record = this.domain.table('templates').get(templateId)
-    if (record === undefined) throw new PipelineError(`unknown pipeline template "${templateId}"`, 'PIPELINE_TEMPLATE_NOT_FOUND')
+    if (record === undefined) throw new SopError(`unknown sop template "${templateId}"`, 'SOP_TEMPLATE_NOT_FOUND')
     // An archived template is retired from the working set; starting it is
     // exactly what archiving promises not to happen until it is restored.
     if (record.archived === true) {
-      throw new PipelineError(
-        `pipeline template "${record.id}" is archived; unarchive it with pipeline_template action "unarchive" before starting a run`,
-        'PIPELINE_TEMPLATE_ARCHIVED',
+      throw new SopError(
+        `sop template "${record.id}" is archived; unarchive it with sop_template action "unarchive" before starting a run`,
+        'SOP_TEMPLATE_ARCHIVED',
       )
     }
     return record
@@ -758,9 +758,9 @@ export class PipelineService extends Service {
       ? expandVersion(record, version, templateLookup(tables), this.expansionLimits)
       : rehydrateExpansion(plan.expansion, templateLookup(tables))
     if (!expanded.ok) {
-      throw new PipelineError(
+      throw new SopError(
         `template "${record.id}" cannot be expanded: ${expanded.violations[0] ?? 'invalid composition'}`,
-        'PIPELINE_SUBPIPELINE_INVALID',
+        'SOP_REFERENCE_INVALID',
         { violations: expanded.violations },
       )
     }
@@ -789,7 +789,7 @@ export class PipelineService extends Service {
       this.assertProviderSupports(runtime, definition.id)
       const scriptProblem = this.scriptCheckProblem(definition)
       if (scriptProblem !== undefined) {
-        throw new PipelineError(scriptProblem, 'PIPELINE_CAPABILITY_UNAVAILABLE', { violations: [`task "${definition.id}": ${scriptProblem}`] })
+        throw new SopError(scriptProblem, 'SOP_CAPABILITY_UNAVAILABLE', { violations: [`task "${definition.id}": ${scriptProblem}`] })
       }
       for (const [index, check] of (definition.checks ?? []).entries()) {
         if (check.kind !== 'model') continue
@@ -835,7 +835,7 @@ export class PipelineService extends Service {
       templateVersion: instance.templateVersion,
     }))
     if (reenter === undefined) {
-      appendPluginRecord(session, 'plugin:dsh-pipeline/run', {
+      appendPluginRecord(session, 'plugin:dsh-sop/run', {
         version: 1,
         runId,
         templateId: record.id,
@@ -858,7 +858,7 @@ export class PipelineService extends Service {
         const definition = task.definition
         const title = taskTitle(definition.do ?? definition.id)
         const runtime = runtimes.get(definition.id)
-        appendPluginRecord(session, 'plugin:dsh-pipeline/task', {
+        appendPluginRecord(session, 'plugin:dsh-sop/task', {
           version: 1,
           runId,
           taskId: definition.id,
@@ -936,7 +936,7 @@ export class PipelineService extends Service {
       maxCheckParallelism: Math.min(this.resolved.maxParallelChecks, this.resolved.maxConcurrentTasks),
       onCheckResult: (taskId, round, result) => {
         this.record(() => {
-          appendPluginRecord(session, 'plugin:dsh-pipeline/check', checkRecordOf(runId, taskId, round, result))
+          appendPluginRecord(session, 'plugin:dsh-sop/check', checkRecordOf(runId, taskId, round, result))
         })
         this.applyIndex(runId, record => foldCheckResult(record, taskId, verdictOf(round, result)))
       },
@@ -950,7 +950,7 @@ export class PipelineService extends Service {
         // catalog and the model read one vocabulary for every way a task ends.
         const enriched = this.enrichTransition(transition, retries)
         this.record(() => {
-          appendPluginRecord(session, 'plugin:dsh-pipeline/task', { version: 1, runId, ...enriched })
+          appendPluginRecord(session, 'plugin:dsh-sop/task', { version: 1, runId, ...enriched })
         })
         this.updateIndexTask(runId, enriched)
         // A gate is a decision record, not a task state: the task row says the
@@ -958,7 +958,7 @@ export class PipelineService extends Service {
         // returned it, so the history survives a re-rendered graph.
         if (enriched.status === 'awaiting_human') {
           this.record(() => {
-            appendPluginRecord(session, 'plugin:dsh-pipeline/gate', {
+            appendPluginRecord(session, 'plugin:dsh-sop/gate', {
               version: 1,
               runId,
               taskId: enriched.taskId,
@@ -971,7 +971,7 @@ export class PipelineService extends Service {
       askGate: gate => this.askGate(session, runId, root, gate),
       onGateSettled: (gate, decision, resetTasks) => {
         this.record(() => {
-          appendPluginRecord(session, 'plugin:dsh-pipeline/gate', {
+          appendPluginRecord(session, 'plugin:dsh-sop/gate', {
             version: 1,
             runId,
             taskId: gate.taskId,
@@ -984,7 +984,7 @@ export class PipelineService extends Service {
       },
       onFinish: status => {
         this.record(() => {
-          appendPluginRecord(session, 'plugin:dsh-pipeline/status', { version: 1, runId, status })
+          appendPluginRecord(session, 'plugin:dsh-sop/status', { version: 1, runId, status })
         })
         this.finishIndex(runId, status)
       },
@@ -992,10 +992,10 @@ export class PipelineService extends Service {
     const completion = dag.start()
       .then(async () => {
         const flushed = await this.ctx.sessions.flush(session)
-        if (!flushed) this.ctx.logger.warn(`dsh-pipeline: run ${runId} reached a terminal state but the Session could not be flushed`)
+        if (!flushed) this.ctx.logger.warn(`dsh-sop: run ${runId} reached a terminal state but the Session could not be flushed`)
       })
       .catch((error: unknown) => {
-        this.ctx.logger.warn(`dsh-pipeline: run ${runId} stopped without a terminal record: ${renderError(error)}`)
+        this.ctx.logger.warn(`dsh-sop: run ${runId} stopped without a terminal record: ${renderError(error)}`)
       })
       .finally(async () => {
         this.live.delete(runId)
@@ -1005,7 +1005,7 @@ export class PipelineService extends Service {
         this.containerRuns.delete(runId)
         if (activation !== undefined) {
           await activation.dispose().catch((error: unknown) => {
-            this.ctx.logger.warn(`dsh-pipeline: disposing container for ${runId} failed: ${renderError(error)}`)
+            this.ctx.logger.warn(`dsh-sop: disposing container for ${runId} failed: ${renderError(error)}`)
           })
         }
       })
@@ -1022,7 +1022,7 @@ export class PipelineService extends Service {
    * @param agent - the calling agent; the run must belong to its Session.
    * @param request - which run, which gate, and nothing else.
    * @returns the run view after the release.
-   * @throws {@link PipelineError} `PIPELINE_GATE_NOT_OPEN` when that gate is not holding.
+   * @throws {@link SopError} `SOP_GATE_NOT_OPEN` when that gate is not holding.
    */
   async approveGate(agent: Agent, request: GateDecisionRequest): Promise<RunView> {
     return this.settleGate(agent, request, { action: 'approve' })
@@ -1039,24 +1039,24 @@ export class PipelineService extends Service {
    * @param agent - the calling agent; the run must belong to its Session.
    * @param request - which run and gate, where to send the work, and why.
    * @returns the run view after the reset.
-   * @throws {@link PipelineError} `PIPELINE_GATE_NOT_OPEN` when that gate is not
-   *   holding, or `PIPELINE_GATE_TARGET_INVALID` for an absent reason or a target
+   * @throws {@link SopError} `SOP_GATE_NOT_OPEN` when that gate is not
+   *   holding, or `SOP_GATE_TARGET_INVALID` for an absent reason or a target
    *   that is neither the gated task nor one of its ancestors.
    */
   async reworkTask(agent: Agent, request: GateDecisionRequest): Promise<RunView> {
     const target = request.target?.trim() ?? ''
     const feedback = request.feedback?.trim() ?? ''
     if (target === '') {
-      throw new PipelineError(
+      throw new SopError(
         'sending work back needs a target task: name the task the person picked, from the gate\'s `targets`',
-        'PIPELINE_GATE_TARGET_INVALID',
+        'SOP_GATE_TARGET_INVALID',
         { violations: ['target: required'] },
       )
     }
     if (feedback === '') {
-      throw new PipelineError(
+      throw new SopError(
         'sending work back needs the person\'s reason: ask them what should change and pass it as `feedback`',
-        'PIPELINE_GATE_TARGET_INVALID',
+        'SOP_GATE_TARGET_INVALID',
         { violations: ['feedback: required'] },
       )
     }
@@ -1069,7 +1069,7 @@ export class PipelineService extends Service {
    * @param request - the run, the optional gate id, and the decision data.
    * @param decision - what to do, already validated.
    * @returns the run view after the decision.
-   * @throws {@link PipelineError} for an unknown run, an unopened gate, or a
+   * @throws {@link SopError} for an unknown run, an unopened gate, or a
    *   target that the graph does not allow.
    */
   private async settleGate(agent: Agent, request: GateDecisionRequest, decision: GateDecision): Promise<RunView> {
@@ -1079,17 +1079,17 @@ export class PipelineService extends Service {
     // decision applies to the same run id rather than to a fresh one.
     const live = this.live.get(request.runId) ?? await this.reenterOnce(agent, request.runId)
     if (live === undefined || live.session !== session) {
-      throw new PipelineError(
+      throw new SopError(
         `run ${request.runId} is not running in this process; a gate can only be settled while its run is live`,
-        'PIPELINE_GATE_NOT_OPEN',
+        'SOP_GATE_NOT_OPEN',
         { violations: ['run: not live'] },
       )
     }
     const open = live.dag.openGates()
     if (open.length === 0) {
-      throw new PipelineError(
+      throw new SopError(
         `run ${request.runId} is not waiting at a human gate; read the run to see what it is doing`,
-        'PIPELINE_GATE_NOT_OPEN',
+        'SOP_GATE_NOT_OPEN',
         { violations: ['run: no open gate'] },
       )
     }
@@ -1098,27 +1098,27 @@ export class PipelineService extends Service {
       : open.find(item => item.taskId === request.taskId)
     if (gate === undefined) {
       const named = open.map(item => item.taskId).join(', ')
-      throw new PipelineError(
+      throw new SopError(
         request.taskId === undefined
           ? `run ${request.runId} holds ${String(open.length)} gates (${named}); name the one to settle with task_id`
           : `run ${request.runId} has no open gate on "${request.taskId}"; open gates: ${named}`,
-        'PIPELINE_GATE_NOT_OPEN',
+        'SOP_GATE_NOT_OPEN',
         { violations: [`task_id: ${request.taskId ?? 'required when several gates are open'}`] },
       )
     }
     if (decision.action === 'return' && !gate.targets.includes(decision.target)) {
-      throw new PipelineError(
+      throw new SopError(
         `"${decision.target}" is not upstream of gated task "${gate.taskId}"; send work back to the task itself or one of ${gate.targets.join(', ')}`,
-        'PIPELINE_GATE_TARGET_INVALID',
+        'SOP_GATE_TARGET_INVALID',
         { violations: [`target: expected one of ${gate.targets.join(', ')}`] },
       )
     }
     // Settling first and reading the run afterwards keeps the view consistent
     // with the decision: the record is appended synchronously by `onGateSettled`.
     if (!live.dag.settle(gate.taskId, decision)) {
-      throw new PipelineError(
+      throw new SopError(
         `gate "${gate.taskId}" was settled while this decision was being applied; read the run for where it is now`,
-        'PIPELINE_GATE_NOT_OPEN',
+        'SOP_GATE_NOT_OPEN',
         { violations: ['task_id: gate already settled'] },
       )
     }
@@ -1167,7 +1167,7 @@ export class PipelineService extends Service {
     const record = this.domain.table('templates').get(run.templateId)
     const version = record?.versions.find(item => item.version === run.templateVersion)
     if (record === undefined || version === undefined) {
-      this.ctx.logger.warn(`dsh-pipeline: run ${runId} waits at a gate but its template version is gone`)
+      this.ctx.logger.warn(`dsh-sop: run ${runId} waits at a gate but its template version is gone`)
       return undefined
     }
     const initial = new Map<string, TaskSeed>()
@@ -1183,7 +1183,7 @@ export class PipelineService extends Service {
         ...task.check === true && task.status === 'awaiting_human' ? { escalated: true } : {},
       })
     }
-    this.ctx.logger.info(`dsh-pipeline: re-entering run ${runId}, which was waiting at a human gate`)
+    this.ctx.logger.info(`dsh-sop: re-entering run ${runId}, which was waiting at a human gate`)
     await this.launch(agent, {
       record,
       version,
@@ -1222,7 +1222,7 @@ export class PipelineService extends Service {
     } catch (error: unknown) {
       // No connected client, no answerer, an aborted run, or a seam that refused
       // this caller: all of them leave the gate open, and none of them approve.
-      this.ctx.logger.warn(`dsh-pipeline: the gate on "${gate.taskId}" could not be shown: ${renderError(error)}`)
+      this.ctx.logger.warn(`dsh-sop: the gate on "${gate.taskId}" could not be shown: ${renderError(error)}`)
       return undefined
     }
   }
@@ -1232,7 +1232,7 @@ export class PipelineService extends Service {
    * @param agent - the calling agent.
    * @param runId - run id.
    * @returns the run; status is `interrupted` when the log says running but no live run exists in this process.
-   * @throws {@link PipelineError} `PIPELINE_RUN_NOT_FOUND` when this Session has no such run.
+   * @throws {@link SopError} `SOP_RUN_NOT_FOUND` when this Session has no such run.
    */
   getRun(agent: Agent, runId: string): RunView {
     return this.runView(agent.session, runId)
@@ -1291,7 +1291,7 @@ export class PipelineService extends Service {
    * Stop a live run, or close an interrupted one left behind by a previous process.
    * @param agent - the calling agent.
    * @param runId - run id.
-   * @throws {@link PipelineError} `PIPELINE_RUN_NOT_FOUND` when this Session has no such run.
+   * @throws {@link SopError} `SOP_RUN_NOT_FOUND` when this Session has no such run.
    */
   async abortRun(agent: Agent, runId: string): Promise<void> {
     const session = agent.session
@@ -1302,11 +1302,11 @@ export class PipelineService extends Service {
       return
     }
     const run = this.projection.stateOf(session).runs.find(item => item.runId === runId)
-    if (run === undefined) throw new PipelineError(`unknown pipeline run "${runId}"`, 'PIPELINE_RUN_NOT_FOUND')
+    if (run === undefined) throw new SopError(`unknown sop run "${runId}"`, 'SOP_RUN_NOT_FOUND')
     if (run.status !== 'running') return
     for (const task of run.tasks) {
       if (task.status !== 'pending' && task.status !== 'in_progress' && task.status !== 'awaiting_human') continue
-      appendPluginRecord(session, 'plugin:dsh-pipeline/task', {
+      appendPluginRecord(session, 'plugin:dsh-sop/task', {
         version: 1,
         runId,
         taskId: task.id,
@@ -1316,7 +1316,7 @@ export class PipelineService extends Service {
         failure: cascadeFailure('run aborted', undefined, Date.now()),
       })
     }
-    appendPluginRecord(session, 'plugin:dsh-pipeline/status', { version: 1, runId, status: 'aborted' })
+    appendPluginRecord(session, 'plugin:dsh-sop/status', { version: 1, runId, status: 'aborted' })
     await this.ctx.sessions.flush(session)
     this.finishIndex(runId, 'aborted')
   }
@@ -1356,13 +1356,13 @@ export class PipelineService extends Service {
    * @param agent - the calling agent; only its own runs can be removed.
    * @param runId - the run to remove.
    * @returns how many sessions were archived.
-   * @throws {@link PipelineError} `PIPELINE_RUN_NOT_FOUND` when this Session has no such run.
+   * @throws {@link SopError} `SOP_RUN_NOT_FOUND` when this Session has no such run.
    */
   async deleteRun(agent: Agent, runId: string): Promise<{ archived: number }> {
     const row = this.indexRows.get(runId)
     const owned = this.projection.stateOf(agent.session).runs.some(run => run.runId === runId)
     if (row === undefined && !owned) {
-      throw new PipelineError(`unknown pipeline run "${runId}"`, 'PIPELINE_RUN_NOT_FOUND')
+      throw new SopError(`unknown sop run "${runId}"`, 'SOP_RUN_NOT_FOUND')
     }
     const live = this.live.get(runId)
     if (live !== undefined) {
@@ -1384,13 +1384,13 @@ export class PipelineService extends Service {
         await registry?.archiveSession(SessionId(id), { stopActivity: true })
         archived += 1
       } catch (error: unknown) {
-        this.ctx.logger.warn(`dsh-pipeline: archiving session ${id} of ${runId} failed: ${renderError(error)}`)
+        this.ctx.logger.warn(`dsh-sop: archiving session ${id} of ${runId} failed: ${renderError(error)}`)
       }
     }
     if (row !== undefined) {
       this.indexRows.delete(runId)
       await this.runs.table('runs').delete(runId).catch((error: unknown) => {
-        this.ctx.logger.warn(`dsh-pipeline: removing catalog row ${runId} failed: ${renderError(error)}`)
+        this.ctx.logger.warn(`dsh-sop: removing catalog row ${runId} failed: ${renderError(error)}`)
       })
     }
     return { archived }
@@ -1459,7 +1459,7 @@ export class PipelineService extends Service {
       if (row === undefined) return
       await this.runs.table('runs').put(runId, row)
     }).catch((error: unknown) => {
-      this.ctx.logger.warn(`dsh-pipeline: run catalog write failed: ${renderError(error)}`)
+      this.ctx.logger.warn(`dsh-sop: run catalog write failed: ${renderError(error)}`)
     })
   }
 
@@ -1498,7 +1498,7 @@ export class PipelineService extends Service {
 
   private runView(session: Session, runId: string): RunView {
     const run = this.projection.stateOf(session).runs.find(item => item.runId === runId)
-    if (run === undefined) throw new PipelineError(`unknown pipeline run "${runId}"`, 'PIPELINE_RUN_NOT_FOUND')
+    if (run === undefined) throw new SopError(`unknown sop run "${runId}"`, 'SOP_RUN_NOT_FOUND')
     return withPresentedGates(withLiveness(publicRun(run), this.live.has(runId)), this.live.get(runId)?.dag)
   }
 
@@ -1549,7 +1549,7 @@ export class PipelineService extends Service {
     try {
       const activation = await this.ctx.subagents.startActivation({
         provider,
-        label: `pipeline ${runId} · ${templateName} v${String(templateVersion)}`,
+        label: `sop ${runId} · ${templateName} v${String(templateVersion)}`,
         delivery: 'caller',
         parent: root,
         prompt: [{
@@ -1584,14 +1584,14 @@ export class PipelineService extends Service {
         return undefined
       }
       childAgent.send(createUserMessage({
-        content: [{ type: 'text', text: `pipeline ${runId} container: hold until the run settles.` }],
+        content: [{ type: 'text', text: `sop ${runId} container: hold until the run settles.` }],
         source: { kind: 'user' },
       }), 'next-turn', false)
       void activation.result.catch(() => undefined)
       this.containerRuns.set(runId, activation)
       return { sessionId: activation.childId, agent: childAgent }
     } catch (error: unknown) {
-      this.ctx.logger.warn(`dsh-pipeline: container for ${runId} could not start: ${renderError(error)}`)
+      this.ctx.logger.warn(`dsh-sop: container for ${runId} could not start: ${renderError(error)}`)
       return undefined
     }
   }
@@ -1625,16 +1625,16 @@ export class PipelineService extends Service {
    * any child starts.
    * @param runtime - the resolved configuration.
    * @param taskId - task id, for the error message.
-   * @throws {@link PipelineError} `PIPELINE_PROVIDER_UNAVAILABLE` or
-   *   `PIPELINE_CAPABILITY_UNAVAILABLE`.
+   * @throws {@link SopError} `SOP_PROVIDER_UNAVAILABLE` or
+   *   `SOP_CAPABILITY_UNAVAILABLE`.
    */
   private assertProviderSupports(runtime: TaskRuntimeConfig, taskId: string): void {
     const problems = this.providerProblems(runtime)
     const first = problems[0]
     if (first === undefined) return
-    throw new PipelineError(
+    throw new SopError(
       `task "${taskId}": ${first}`,
-      first.startsWith('no subagent provider') ? 'PIPELINE_PROVIDER_UNAVAILABLE' : 'PIPELINE_CAPABILITY_UNAVAILABLE',
+      first.startsWith('no subagent provider') ? 'SOP_PROVIDER_UNAVAILABLE' : 'SOP_CAPABILITY_UNAVAILABLE',
     )
   }
 
@@ -1665,7 +1665,7 @@ export class PipelineService extends Service {
     try {
       activation = await this.ctx.subagents.startActivation({
         provider,
-        label: `pipeline ${runId} ${task.id}${attempt > 1 ? ` #${String(attempt)}` : ''}`,
+        label: `sop ${runId} ${task.id}${attempt > 1 ? ` #${String(attempt)}` : ''}`,
         delivery: 'caller',
         parent: root,
         prompt: [{ type: 'text', text: prompt }],
@@ -1746,7 +1746,7 @@ export class PipelineService extends Service {
     } finally {
       stopWatching()
       await activation.dispose().catch((error: unknown) => {
-        this.ctx.logger.warn(`dsh-pipeline: disposing task "${task.id}" failed: ${renderError(error)}`)
+        this.ctx.logger.warn(`dsh-sop: disposing task "${task.id}" failed: ${renderError(error)}`)
       })
     }
   }
@@ -1852,7 +1852,7 @@ export class PipelineService extends Service {
     try {
       activation = await this.ctx.subagents.startActivation({
         provider,
-        label: `pipeline ${runId} ${taskId}#check${String(index)}`,
+        label: `sop ${runId} ${taskId}#check${String(index)}`,
         delivery: 'caller',
         parent: root,
         prompt: [{ type: 'text', text: prompt }],
@@ -1894,7 +1894,7 @@ export class PipelineService extends Service {
     } finally {
       stopWatching()
       await activation.dispose().catch((error: unknown) => {
-        this.ctx.logger.warn(`dsh-pipeline: disposing check "${taskId}" failed: ${renderError(error)}`)
+        this.ctx.logger.warn(`dsh-sop: disposing check "${taskId}" failed: ${renderError(error)}`)
       })
     }
   }
@@ -1997,7 +1997,7 @@ export class PipelineService extends Service {
     try {
       write()
     } catch (error: unknown) {
-      this.ctx.logger.warn(`dsh-pipeline: Session record could not be appended: ${renderError(error)}`)
+      this.ctx.logger.warn(`dsh-sop: Session record could not be appended: ${renderError(error)}`)
     }
   }
 
@@ -2324,4 +2324,4 @@ function renderError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export default PipelineService
+export default SopService

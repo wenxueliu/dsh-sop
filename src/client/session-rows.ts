@@ -3,12 +3,12 @@
  * the Workspace each one ran in.
  *
  * The workspace sidebar hides Sessions with `origin: 'subagent'`, and every
- * pipeline task — and the container that parents a multi-task run — is one, so
+ * SOP task — and the container that parents a multi-task run — is one, so
  * this projection is what makes them findable again. It is derived from the
  * run catalogue rather than from the Session list, because the run is what
  * knows which task (and which attempt) a Session belongs to; the Session list
  * only contributes the directory each one ran in.
- * @module dsh-pipeline/client/session-rows
+ * @module dsh-sop/client/session-rows
  */
 
 import type { IndexedRunView, RunDisplayStatus, TaskStatus } from './wire.ts'
@@ -22,7 +22,7 @@ import { displayRunStatus } from './wire.ts'
  * their own: a retried task leaves earlier Sessions behind, and those must stay
  * findable.
  */
-export interface PipelineSessionRow {
+export interface SopSessionRow {
   /** The Session to open. */
   readonly sessionId: string
   readonly runId: string
@@ -56,10 +56,10 @@ export interface PipelineSessionRow {
  * @param runs - the run catalogue.
  * @returns one row per recorded Session, in reading order.
  */
-export function pipelineSessions(runs: readonly IndexedRunView[]): PipelineSessionRow[] {
+export function sopSessions(runs: readonly IndexedRunView[]): SopSessionRow[] {
   const seen = new Set<string>()
-  const rows: PipelineSessionRow[] = []
-  const push = (row: PipelineSessionRow): void => {
+  const rows: SopSessionRow[] = []
+  const push = (row: SopSessionRow): void => {
     if (seen.has(row.sessionId)) return
     seen.add(row.sessionId)
     rows.push(row)
@@ -115,7 +115,7 @@ export interface SessionGroup {
   readonly title: string
   /** The directory, when the group names one. */
   readonly path?: string
-  readonly rows: readonly PipelineSessionRow[]
+  readonly rows: readonly SopSessionRow[]
 }
 
 /** What grouping needs to know about the rest of the client catalogue. */
@@ -135,15 +135,15 @@ export interface SessionGroupSources {
  * is the directory the run was started from. Group order is first appearance,
  * so the newest run's Workspace reads first; rows keep their run order inside
  * the group.
- * @param rows - rows from {@link pipelineSessions}.
+ * @param rows - rows from {@link sopSessions}.
  * @param sources - directory and Workspace lookups.
  * @returns the groups, in reading order.
  */
 export function groupSessions(
-  rows: readonly PipelineSessionRow[],
+  rows: readonly SopSessionRow[],
   sources: SessionGroupSources,
 ): SessionGroup[] {
-  const groups = new Map<string, { title: string; path?: string; rows: PipelineSessionRow[] }>()
+  const groups = new Map<string, { title: string; path?: string; rows: SopSessionRow[] }>()
   for (const row of rows) {
     const path = sources.cwdOf(row.sessionId) ?? sources.cwdOf(row.ownerSessionId)
     const key = path ?? ''

@@ -6,7 +6,7 @@ The gate is the seam that "review before the next step spends money" needs, and 
 
 **The decision is a person's, so the question is asked of a person, not the model.** The gate opens in the Session that owns the run, through the same `user-questions` seam the template review uses (a card showing the gated task's output, with "approve" plus one option per candidate target, and a second question for the reason). The answer lands directly on the scheduler. The model is not in that loop at all.
 
-`pipeline_run`'s `approve` and `rework` actions exist for the profiles where no card could be shown, not as the normal path. Asking failed, a card dismissed, no client connected — every one of those leaves the gate **open**, and the tool path can still settle it. Nothing is ever released by default.
+`sop_run`'s `approve` and `rework` actions exist for the profiles where no card could be shown, not as the normal path. Asking failed, a card dismissed, no client connected — every one of those leaves the gate **open**, and the tool path can still settle it. Nothing is ever released by default.
 
 **Sending work back resets the target and everything downstream of it.** A task's output is read by every dependent, so once the target's output stops counting, everything derived from it is stale; keeping those outputs would let a stale artifact satisfy a later gate. The reset tasks return to `pending` in a new **round**, with their attempt counters zeroed and their outputs cleared. A round is not an attempt: retry spends an attempt budget on one node, rework advances the round and does not consume that budget at all.
 
@@ -16,7 +16,7 @@ The reset task's next prompt carries an `input.rework` object — the round, the
 
 - `awaiting_human` is a task state, not a run state in the log. A run holding at a gate is still recorded `running`; the view derives `awaiting_human` (and the projection exposes `gates`) because "nothing is executing, a person owes an answer" is a fact about this process, not about the log.
 - A gate holds no concurrency slot, no provider call, and no attempt. A task blocked behind a gate is indistinguishable from an unstarted one, which is why `spawnReady` needed no gate handling: `awaiting_human` simply is not `done`.
-- Gate decisions are their own append-only record (`plugin:dsh-pipeline/gate`), not extra task rows: an approval does not change what the task did, it changes what happens next, and the history of decisions has to survive the graph being redrawn.
+- Gate decisions are their own append-only record (`plugin:dsh-sop/gate`), not extra task rows: an approval does not change what the task did, it changes what happens next, and the history of decisions has to survive the graph being redrawn.
 - A run parked at a gate **survives a process restart**. The startup repair leaves such a row alone instead of closing it as `aborted`, and the next decision rebuilds the scheduler from the recorded state under the same run id — finished tasks replayed, the gate still holding, nothing re-executed. No new run id, because no new work: the run never finished.
 - A run that is holding at a gate is not resumable. Resume is for runs that stopped; a gated run has not stopped, and one of its tasks has an output nobody approved.
 - `human` is additive and optional. A template that never mentions it behaves exactly as before, including every byte of its rendered preview except one now-empty table column.
