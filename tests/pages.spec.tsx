@@ -14,6 +14,7 @@ import type { ReactElement } from 'react'
 import { en } from '../src/client/locales.ts'
 import type { PipelineKey } from '../src/client/locales.ts'
 import type { IndexedRunView, TemplateSummaryView } from '../src/client/wire.ts'
+import type { SessionListLike, SessionTarget, WorkspaceSnapshotLike } from '../src/client/contract.ts'
 
 // React only batches into a test-friendly queue when it is told it runs under a
 // test; without the flag every `act` warns.
@@ -88,6 +89,50 @@ const run: IndexedRunView = {
   ],
 }
 
+/** A run whose sessions the index lists: a container, one task, and a retried task. */
+const sessionRun: IndexedRunView = {
+  runId: 'run-sessions',
+  sessionId: 'session-owner',
+  containerSessionId: 'session-container',
+  templateId: 'tpl-1',
+  templateName: 'tech-article',
+  templateVersion: 2,
+  status: 'running',
+  startedAt: Date.now() - 2_000,
+  tasks: [
+    { id: 'research', status: 'done', title: 'Research cooling', dependsOn: [], childSessionId: 'session-research', attemptSessions: ['session-research'] },
+    { id: 'draft', status: 'in_progress', title: 'Draft 800 words', dependsOn: ['research'], childSessionId: 'session-draft-2', attemptSessions: ['session-draft-1', 'session-draft-2'] },
+  ],
+}
+
+const sessionSnapshots: SessionListLike = {
+  ids: ['session-owner', 'session-container', 'session-research', 'session-draft-1', 'session-draft-2'],
+  byId: {
+    'session-owner': { id: 'session-owner', cwd: '/work/alpha' },
+    'session-container': { id: 'session-container', cwd: '/work/alpha' },
+    'session-research': { id: 'session-research', cwd: '/work/alpha' },
+    'session-draft-1': { id: 'session-draft-1', cwd: '/work/beta' },
+    'session-draft-2': { id: 'session-draft-2', cwd: '/work/beta' },
+  },
+}
+
+const workspaceSnapshots: WorkspaceSnapshotLike = {
+  items: [
+    { workspaceId: 'w-alpha', path: '/work/alpha', title: 'Alpha Workspace' },
+    { workspaceId: 'w-beta', path: '/work/beta', title: 'Beta Workspace' },
+  ],
+}
+
+const sessionListSource = () => ({
+  getSnapshot: () => sessionSnapshots,
+  subscribe: () => () => undefined,
+})
+
+const workspaceListSource = () => ({
+  getSnapshot: () => workspaceSnapshots,
+  subscribe: () => () => undefined,
+})
+
 /** Mount into a detached container and let the effects settle. */
 async function mount(element: ReactElement): Promise<HTMLElement> {
   const container = document.createElement('div')
@@ -107,12 +152,39 @@ afterEach(() => {
 })
 
 describe('WorkflowsPage', () => {
-  it('opens on the template tab with both tabs offered', async () => {
+  it('opens on the template tab with all three tabs offered', async () => {
     catalog.fetchTemplates.mockResolvedValue(templates)
     const container = await mount(<WorkflowsPage t={t} openSession={() => undefined} />)
     const tabs = [...container.querySelectorAll('.dsh-pipeline-tab')]
-    expect(tabs.map(tab => tab.textContent)).toEqual([en['workflows.tabTemplates'], en['workflows.tabRuns']])
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      en['workflows.tabTemplates'], en['workflows.tabRuns'], en['workflows.tabSessions'],
+    ])
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('opens the session index from the third tab', async () => {
+    catalog.fetchTemplates.mockResolvedValue(templates)
+    catalog.fetchRuns.mockResolvedValue([sessionRun])
+    const opened: SessionTarget[] = []
+    const container = await mount(
+      <WorkflowsPage
+        t={t}
+        openSession={sessionId => { opened.push(sessionId) }}
+        sessionList={sessionListSource}
+        workspaceList={workspaceListSource}
+      />,
+    )
+    const sessionsTab = [...container.querySelectorAll('.dsh-pipeline-tab')][2] as HTMLElement
+    await act(async () => { sessionsTab.click(); await Promise.resolve() })
+    expect(container.textContent).toContain(sessionRun.containerSessionId)
+    expect(container.textContent).toContain('Alpha Workspace')
+    expect(container.textContent).toContain('Beta Workspace')
+    // Container first, then tasks in template order, attempts oldest first.
+    const openButtons = [...container.querySelectorAll('button')]
+      .filter(button => button.textContent === en['sessions.open'])
+    expect(openButtons).toHaveLength(4)
+    await act(async () => { (openButtons[1] as HTMLElement).click() })
+    expect(opened).toEqual(['session-research'])
   })
 
   it('switches to the instance tab on click', async () => {

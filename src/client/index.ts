@@ -6,7 +6,13 @@
  * @module dsh-pipeline/client
  */
 
-import type { ClientContext, SessionTarget } from './contract.ts'
+import type {
+  ClientContext,
+  ObservableSnapshotLike,
+  SessionListLike,
+  SessionTarget,
+  WorkspaceSnapshotLike,
+} from './contract.ts'
 import { subagentChatAddress } from './contract.ts'
 import { en, NS, zh } from './locales.ts'
 import { PipelineButton } from './PipelineButton.tsx'
@@ -138,6 +144,11 @@ export function apply(ctx: ClientContext): void {
       openSession: (target: SessionTarget) => {
         ctx.get('uiWorkspace')?.openSession?.(target)
       },
+      // The Session and Workspace models publish their projections as
+      // getSnapshot/subscribe; the Sessions tab subscribes to them directly so
+      // grouping by directory survives a composition without those slot scopes.
+      sessionList: () => ctx.get('sessions')?.list as ObservableSnapshotLike<SessionListLike> | undefined,
+      workspaceList: () => ctx.get('workspaces')?.list as ObservableSnapshotLike<WorkspaceSnapshotLike> | undefined,
     }),
   }, WorkflowsPage)), 'dsh-pipeline: workflows page')
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

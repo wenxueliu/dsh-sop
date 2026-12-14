@@ -1,28 +1,31 @@
 /**
- * Global Pipelines page: the host-wide catalog, as two tabs.
+ * Global Pipelines page: the host-wide catalog, as three tabs.
  *
- * Templates are versioned task graphs; instances are the runs started from them.
- * Both are read-only here — creating, starting, and aborting stay on the agent
- * tools — so the page is a browser over the Host catalog, not a control surface.
- * The sheet head carries the page's name, its one line and the tab strip; each
- * tab then draws its own sheet below it.
+ * Templates are versioned task graphs; instances are the runs started from them;
+ * sessions are the child Sessions those runs produced, grouped by Workspace so
+ * a run's conversations stay reachable even though the workspace sidebar hides
+ * subagent Sessions. All three are read-only here — creating, starting, and
+ * aborting stay on the agent tools — so the page is a browser over the Host
+ * catalog, not a control surface. The sheet head carries the page's name, its
+ * one line and the tab strip; each tab then draws its own sheet below it.
  * @module dsh-pipeline/client/WorkflowsPage
  */
 
 import { useState } from 'react'
 import type { WorkflowsPageProps } from './contract.ts'
 import { RunsView } from './RunsView.tsx'
+import { SessionsView } from './SessionsView.tsx'
 import { TemplatesView } from './TemplatesView.tsx'
 
 /** Tabs of the page. */
-type PageTab = 'templates' | 'runs'
+type PageTab = 'templates' | 'runs' | 'sessions'
 
 /**
  * The page body.
  * @param props - translator and the Session opener.
  * @returns the tab strip and the active view.
  */
-export function WorkflowsPage({ t, openSession }: WorkflowsPageProps) {
+export function WorkflowsPage({ t, openSession, sessionList, workspaceList }: WorkflowsPageProps) {
   const [tab, setTab] = useState<PageTab>('templates')
   const [pinnedRun, setPinnedRun] = useState<string | undefined>(undefined)
   const [pinnedTemplate, setPinnedTemplate] = useState<string | undefined>(undefined)
@@ -72,6 +75,15 @@ export function WorkflowsPage({ t, openSession }: WorkflowsPageProps) {
           >
             {t('workflows.tabRuns')}
           </button>
+          <button
+            type="button"
+            className="dsh-pipeline-tab"
+            role="tab"
+            aria-selected={tab === 'sessions'}
+            onClick={() => { setTab('sessions') }}
+          >
+            {t('workflows.tabSessions')}
+          </button>
         </nav>
       </header>
       {tab === 'templates'
@@ -84,16 +96,26 @@ export function WorkflowsPage({ t, openSession }: WorkflowsPageProps) {
             initialTemplateId={pinnedTemplate}
           />
         )
-        : (
-          <RunsView
-            t={t}
-            locale={locale}
-            openSession={openSession}
-            openRun={openRun}
-            openTemplate={openTemplate}
-            initialRunId={pinnedRun}
-          />
-        )}
+        : tab === 'runs'
+          ? (
+            <RunsView
+              t={t}
+              locale={locale}
+              openSession={openSession}
+              openRun={openRun}
+              openTemplate={openTemplate}
+              initialRunId={pinnedRun}
+            />
+          )
+          : (
+            <SessionsView
+              t={t}
+              locale={locale}
+              openSession={openSession}
+              sessionList={sessionList}
+              workspaceList={workspaceList}
+            />
+          )}
     </div>
   )
 }

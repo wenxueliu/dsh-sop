@@ -2482,3 +2482,56 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- session index -------------------------------------------------------- */
+
+/* A Workspace heading is a row of the same table, so its rule is heavier than a
+   cell border and its padding opens the group rather than separating rows. */
+.dsh-pipeline-sessionGroup th {
+  padding: var(--space-md) var(--space-xs) var(--space-2xs);
+  border-bottom: var(--rule) solid var(--pl-rule-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--pl-ink);
+  text-align: left;
+}
+
+.dsh-pipeline-table tbody tr.dsh-pipeline-sessionGroup:hover {
+  background: none;
+}
+
+.dsh-pipeline-sessionGroupHead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-sm);
+  min-width: 0;
+}
+
+.dsh-pipeline-sessionGroupPath {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Session ids are opaque and long; let them wrap in the cell instead of
+   stretching the table. */
+.dsh-pipeline-sessionId {
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.dsh-pipeline-sessionMuted {
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}
+
+.dsh-pipeline-sessionMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--pl-muted);
+  font-size: var(--text-xs);
+}

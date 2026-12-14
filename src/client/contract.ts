@@ -85,6 +85,17 @@ export interface WorkflowsPageProps {
    * catalog, and a bare id falls back to a read-only subagent address.
    */
   openSession: (target: SessionTarget) => void
+  /**
+   * Live Session list from the client catalog, or `undefined` in a composition
+   * without the Session service. The index reads it for each Session's working
+   * directory and falls back to the run owner's directory when it is absent.
+   */
+  sessionList?: (() => ObservableSnapshotLike<SessionListLike> | undefined) | undefined
+  /**
+   * Live Workspace projection, or `undefined` without the Workspace service.
+   * Without it a group is named after its directory's last segment.
+   */
+  workspaceList?: (() => ObservableSnapshotLike<WorkspaceSnapshotLike> | undefined) | undefined
 }
 
 /**
@@ -106,6 +117,55 @@ export interface PreviewPanelProps {
  */
 export interface PlanReviewActionInjected {
   openPreview: () => void
+}
+
+/**
+ * One row of the client's own Session list, as the Session index reads it.
+ *
+ * The index receives the list as the service's own projection, so only the two
+ * fields it needs are declared here; a richer summary on the host side cannot
+ * break this page's types.
+ */
+export interface SessionSummaryLike {
+  id: string
+  /** Recorded working directory, which is what groups a row under a Workspace. */
+  cwd?: string
+  /** Human-facing label, used when the row has no task to name it. */
+  displayTitle?: string
+  /** Coarse origin; pipeline Sessions are all `subagent`. */
+  origin?: 'subagent'
+}
+
+/** The Session-list snapshot the index groups against. */
+export interface SessionListLike {
+  ids: readonly string[]
+  byId: Record<string, SessionSummaryLike>
+}
+
+/** One registered Workspace, as the index needs it. */
+export interface WorkspaceRowLike {
+  workspaceId: string
+  /** Canonical directory the Workspace owns. */
+  path: string
+  /** User-visible Workspace title. */
+  title: string
+}
+
+/** The Workspace projection the index matches directories against. */
+export interface WorkspaceSnapshotLike {
+  items: readonly WorkspaceRowLike[]
+}
+
+/**
+ * A read-only client projection a page can subscribe to without owning it.
+ *
+ * This is the shape both `ctx.sessions.list` and `ctx.workspaces.list` expose;
+ * reading them directly keeps the page renderable in a composition that has no
+ * Session or Workspace slot scope.
+ */
+export interface ObservableSnapshotLike<T> {
+  getSnapshot: () => T
+  subscribe: (listener: () => void) => () => void
 }
 
 /** The subset of the browser plugin context this bundle registers through. */
@@ -135,6 +195,12 @@ export interface ClientContext {
       selectPanel?: (id: string) => void
       /** Resolve one child Session's durable address (parent and mode). */
       subagentAddress?: (sessionId: string) => SubagentAddress | undefined
+      /**
+       * A client model's own projection: `ctx.sessions.list` and
+       * `ctx.workspaces.list` both publish this shape. Unreadable through a
+       * narrow type, so callers re-declare what they read.
+       */
+      list?: ObservableSnapshotLike<unknown>
     }
     | undefined
 }
