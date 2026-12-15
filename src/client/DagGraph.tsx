@@ -43,7 +43,7 @@ export interface DagGraphTask {
   instruction?: string | undefined
   /** Rework round this node is on; above 1 it is drawn as a badge. */
   round?: number | undefined
-  /** Who is accountable for this node, as the template declared it. */
+  /** Who is accountable for this node, as the run declared it. */
   owner?: string | undefined
   /** Whether this node judges its inputs instead of producing an artifact. */
   check?: boolean | undefined

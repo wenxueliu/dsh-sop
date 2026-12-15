@@ -71,9 +71,12 @@ The fresh Session created to execute one task. It sees none of the conversation 
 _Avoid_: subagent, worker, agent
 
 **Task owner**:
-Who is accountable for one node, as the template author wrote it — a name, a
-role, a team. Stored verbatim, at most 30 characters, never interpreted by the
-host and never sent to the task's child agent.
+Who is accountable for one node, assigned when its run starts — a name, a role,
+a team. It defaults to the current user, and the run's optional `owners` map
+overrides it by qualified task id. Stored verbatim on the run, at most 30
+characters, never interpreted by the host and never sent to the task's child
+agent. A template does not declare owners: its author does not yet know who will
+run it.
 _Avoid_: assignee, responsible, reviewer (that is the person settling a gate)
 
 **Human gate**:

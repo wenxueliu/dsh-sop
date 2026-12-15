@@ -48,6 +48,14 @@ and do not call `create` or `start` with placeholders.
 - **`params`** — the input data the template's instructions expect. Ask for the
   required fields that were not provided, and omit `params` only when the
   template genuinely takes none.
+- **`owners`** — who is accountable for nodes other than the current user.
+  Ownership is required for every node, but it defaults to the current user, so
+  do not ask who owns each node: a task left out of `owners` takes the current
+  user automatically. Ask only when the user names someone else for a specific
+  task. Keys are task ids (qualified ids such as `check.extract` for a spliced
+  template); values are free text — a name, role, or team, at most 30
+  characters. The template stores none of this. Unknown ids and blank or
+  over-long values are refused.
 - **`agent`** — only when the user wants to move the run to another provider.
 - **`run_id`** — needed by `get`, `resume`, `abort`, `delete`, `approve`, and
   `rework`.
@@ -107,8 +115,9 @@ Before `preview`, name each node's deliverable, check that every `do` is self-co
 
 ## Execution (`sop_run`)
 
-1. `action: "start"` returns immediately with a run id; tasks keep running in the
-   background.
+1. `action: "start"` always gives every node an owner (the current user unless
+   `owners` names someone else) and returns immediately with a run id; tasks
+   keep running in the background.
 2. Poll `action: "get"` until the status is terminal (`succeeded`, `failed`,
    `aborted`, `interrupted`, or `awaiting_human`). Report progress between polls
    instead of waiting silently; do not busy-loop.
@@ -123,9 +132,11 @@ Before `preview`, name each node's deliverable, check that every `do` is self-co
    `target`, and the user's `feedback`. Never approve or rework on your own
    judgement.
 5. `action: "resume"` starts a NEW run that adopts finished tasks and re-executes
-   only the rest. It requires the same template version and the same `params`.
-   A succeeded run is not resumable — start it again. Do not resume automatically
-   after a restart without telling the user; a resume spends money again.
+   only the rest. It requires the same template version and the same `params`;
+   omit `owners` to carry the predecessor's assignment, or pass a map to change
+   it (tasks it omits take the current user). A succeeded run is not resumable —
+   start it again. Do not resume automatically after a restart without telling
+   the user; a resume spends money again.
 6. `action: "abort"` stops a live run. `action: "delete"` removes a run from the
    catalog and archives its sessions; use it only when the user asks to clear a
    run, and say that the sessions are archived.
@@ -141,8 +152,9 @@ listing templates or reading runs:
 
 - creation: scenario/goal, task steps and dependencies, expected outputs, chosen
   runtime, and whether to append a version or start a template;
-- execution: which template (and version), required run `params`, and any
-  non-default provider/model;
+- execution: which template (and version), required run `params`, any node
+  owned by someone other than the current user (`owners`), and any non-default
+  provider/model;
 - failures: the failing field from the violation or error, plus the user's
   preferred alternative.
 
@@ -154,7 +166,7 @@ never invent the skipped value.
 ## Red flags
 
 - Calling `create` or `start` with placeholder names, instructions, models, or
-  params.
+  params, or with an owner id that names no task.
 - Treating a preview warning as a blocker, or creating before every violation is
   fixed.
 - Re-asking a gate that already has `presented: true`.

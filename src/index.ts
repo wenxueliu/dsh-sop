@@ -31,6 +31,7 @@ import { registerRoutes } from './http.ts'
 import { createProjection } from './projection.ts'
 import type { SopState, ProjectedRun } from './projection.ts'
 import { planResume } from './resume.ts'
+import { checkOwners, currentUserName, recordedOwners } from './owners.ts'
 import { backoffFor, resolveRetry, shouldRetry } from './retry.ts'
 import type { ResolvedRetry, RetryCeiling } from './retry.ts'
 import { DagRun } from './run.ts'
@@ -53,6 +54,7 @@ import type {
   StartRunRequest,
   TaskDefaultsView,
   TaskDefinition,
+  TaskOwners,
   TemplateFilter,
   TemplateView,
 } from './types.ts'
@@ -135,6 +137,12 @@ interface LaunchPlan {
   params?: JsonValue | undefined
   /** Run-level provider override for tasks without their own `agent`. */
   provider?: string | undefined
+  /**
+   * Who is accountable for each task, keyed by qualified task id. A fresh start
+   * validates it against the expanded graph; a resume or re-entry carries the
+   * predecessor's recorded map.
+   */
+  owners?: TaskOwners | undefined
   /** The terminal run this one continues, when it is a resume. */
   resumedFrom?: string | undefined
   /** Outputs a resumed run adopts instead of executing, keyed by task id. */
@@ -608,6 +616,7 @@ export class SopService extends Service {
       version,
       ...request.params === undefined ? {} : { params: request.params },
       ...request.agent === undefined ? {} : { provider: request.agent },
+      owners: request.owners,
     })
   }
 
@@ -711,6 +720,10 @@ export class SopService extends Service {
       version,
       ...predecessor.params === undefined ? {} : { params: predecessor.params },
       ...request.agent === undefined ? {} : { provider: request.agent },
+      // A resume starts a new run: a supplied map assigns responsibility anew,
+      // and an omitted one carries what the predecessor recorded. In either
+      // case a task left out takes the current user at launch.
+      owners: request.owners ?? recordedOwners(predecessor.tasks),
       resumedFrom: predecessor.runId,
       adopt,
       ...seed.size === 0 ? {} : { seed },
@@ -766,6 +779,22 @@ export class SopService extends Service {
     }
     const graph = expanded.tasks
     const instances = expanded.instances
+    // Ownership is a runtime input: every node of the expanded graph must name
+    // someone accountable before the run writes a record or starts a Session.
+    // A re-entry continues a run whose owners are already recorded, so it trusts
+    // that record rather than demanding a fresh assignment.
+    let owners: TaskOwners = plan.owners ?? {}
+    if (plan.reenter === undefined) {
+      const checked = checkOwners(graph.map(task => task.definition.id), plan.owners, currentUserName())
+      if (!checked.ok) {
+        throw new SopError(
+          `template "${record.id}" cannot start: ${checked.violations.join('; ')}`,
+          'SOP_OWNER_INVALID',
+          { violations: checked.violations },
+        )
+      }
+      owners = checked.owners
+    }
     // Each spliced task resolves its runtime against its own template version's
     // defaults; the run-level provider override still applies to every task.
     const defaultsByInstance = new Map<string, TaskDefaultsView | undefined>([['', version.defaults]])
@@ -874,7 +903,7 @@ export class SopService extends Service {
           ...runtime?.agentPreset === undefined ? {} : { agentPreset: runtime.agentPreset },
           ...definition.human === true ? { human: true } : {},
           ...definition.checks === undefined ? {} : { check: true },
-          ...definition.owner === undefined ? {} : { owner: definition.owner },
+          ...owners[definition.id] === undefined ? {} : { owner: owners[definition.id] },
           ...task.instance === '' ? {} : { instance: task.instance },
         })
       }
@@ -896,7 +925,7 @@ export class SopService extends Service {
         ...runtime?.agentPreset === undefined ? {} : { agentPreset: runtime.agentPreset },
         ...definition.human === true ? { human: true } : {},
         ...definition.checks === undefined ? {} : { check: true },
-        ...definition.owner === undefined ? {} : { owner: definition.owner },
+        ...owners[definition.id] === undefined ? {} : { owner: owners[definition.id] },
         ...task.instance === '' ? {} : { instance: task.instance },
       }
     })
@@ -925,6 +954,7 @@ export class SopService extends Service {
       tasks: graph.map(task => task.definition),
       ...plan.params === undefined ? {} : { params: plan.params },
       maxConcurrentTasks: this.resolved.maxConcurrentTasks,
+      owners,
       ...plan.adopt === undefined ? {} : { adopt: plan.adopt },
       ...plan.seed === undefined ? {} : { initial: plan.seed },
       ...reenter === undefined ? {} : { initial: reenter.initial },
@@ -1188,6 +1218,7 @@ export class SopService extends Service {
       record,
       version,
       ...run.params === undefined ? {} : { params: run.params },
+      owners: recordedOwners(run.tasks),
       reenter: { runId, initial },
       ...run.expansion === undefined ? {} : { expansion: run.expansion },
     })

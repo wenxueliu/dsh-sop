@@ -31,6 +31,7 @@ import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagen
 import type { SubagentActivation } from '@deepseek-ai/dsh-subagent'
 import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
+import { ownersFor } from './owners.ts'
 
 /** Trivial turn script entry: one assistant text block, then the turn stops. */
 const answer = [
@@ -422,7 +423,7 @@ describe('a two-task run end to end', () => {
           { id: 'ingest', do: 'ingest the page', depends_on: ['fetch'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.tasks.map(task => [task.id, task.status])).toEqual([['fetch', 'done'], ['ingest', 'done']])
       expect(finished.status).toBe('succeeded')
@@ -450,7 +451,7 @@ describe('a two-task run end to end', () => {
       const off = ctx.on('agent/created', ({ agent }) => {
         parents.set(agent.id, agent.session.header.parentSession)
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       off()
       expect(finished.status).toBe('succeeded')

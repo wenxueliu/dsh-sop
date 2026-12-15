@@ -90,8 +90,10 @@ The agent then does five things:
 1. `sop_template` (`preview`) → validates the draft and writes nothing; you see any `violations` before a single row exists
 2. **A review card appears** with the rendered draft; you click **Create** (or **Keep editing**, which sends the draft back with your feedback)
 3. `sop_template` (`create`) → commits it and returns a template id such as `tpl-3e3fb3566297`
-4. `sop_run` (`start`) → returns a `run_id` immediately; tasks run in the background
+4. `sop_run` (`start`) → gives every task an owner (tasks left out of `owners` default to the current user) and returns a `run_id` immediately; tasks run in the background
 5. `sop_run` (`get`) → polls until `succeeded` / `failed`, then reads each task's `output` back to you
+
+Ownership defaults to the current user, so the agent does not need to ask who owns each step; name someone else only where the user says so. The template does not carry ownership, because its author cannot know the people a future run will assign.
 
 ![One authoring round: preview validates without writing, the review card waits for you, create re-validates and commits, then start and get drive the run](docs/diagrams/authoring.en.svg)
 
@@ -138,7 +140,7 @@ A task can reference another template version instead of carrying its own instru
 
 At run start the referenced tasks are spliced into the same graph under `<reference>.<task>` ids, and the run executes **one flat task graph** — no child run, no second lifecycle. The reference's dependencies feed the spliced graph's first tasks; the reference's dependents wait for its last tasks. Those first tasks receive the actual upstream outputs as `input.entry`, while every spliced task still reads its own template's upstream ids, so the reused instruction does not have to know the caller's graph. The whole graph shares the run's `params`.
 
-`retry`, `human`, `owner`, `output`, and the runtime fields cannot be set on a reference: declare them on the referenced template's tasks. Omit `version` to pin whatever the target serves when the run starts; the run records the resolved versions and its entire expansion, so later versions never rewrite what a finished or resumed run did. The host bounds the composition with `maxNestedDepth` (3) and `maxExpandedTasks` (128); cycles, archived targets, and missing versions are refused before the run starts. See [ADR 0008](docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md).
+`retry`, `human`, `output`, and the runtime fields cannot be set on a reference: declare them on the referenced template's tasks. Omit `version` to pin whatever the target serves when the run starts; the run records the resolved versions and its entire expansion, so later versions never rewrite what a finished or resumed run did. The host bounds the composition with `maxNestedDepth` (3) and `maxExpandedTasks` (128); cycles, archived targets, and missing versions are refused before the run starts. See [ADR 0008](docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md).
 
 ### A real example
 
@@ -373,7 +375,7 @@ The catalog is manageable without leaving the conversation:
 - **`archive` retires a template instead of deleting it.** A recorded run names its template, so a removed row would leave that reference dangling; archiving keeps every version and every run readable, hides the template from `list` by default, and refuses both new runs and new versions until it is restored. It needs the same blocking confirmation a create does. `unarchive` restores it and asks nobody, because restoring access is never the risky direction.
 - **`update` changes metadata only** — name and description, keeping the id so every run stays linked. An empty `description` clears the field. The task graph is immutable per version: changing it is not an update but a new version, which is exactly the append path. A template the model would otherwise silently rename or retire is never touched without that review.
 
-`sop_run` — `start` / `get` / `list` / `resume` / `abort` / `delete` / `approve` / `rework`. `start` returns immediately with the run id; tasks keep running in the background, so the model polls `get` until the status is `succeeded`, `failed`, `aborted`, `interrupted`, or `awaiting_human`. A task's `output` and `error` appear in the same result, along with its `attempts`, its `round`, and its `failure` envelope. `resume` continues a terminal run as a new one; `approve` and `rework` settle a human gate when no card could be shown (see below).
+`sop_run` — `start` / `get` / `list` / `resume` / `abort` / `delete` / `approve` / `rework`. `start` gives every task an owner — the current user unless `owners` names someone else — and returns immediately with the run id; tasks keep running in the background, so the model polls `get` until the status is `succeeded`, `failed`, `aborted`, `interrupted`, or `awaiting_human`. A task's `output` and `error` appear in the same result, along with its `attempts`, its `round`, and its `failure` envelope. `resume` continues a terminal run as a new one, carrying the predecessor's owners unless a replacement map is supplied; `approve` and `rework` settle a human gate when no card could be shown (see below).
 
 Each task prompt is JSON shaped like harness_framework's:
 
@@ -383,7 +385,9 @@ Each task prompt is JSON shaped like harness_framework's:
 
 A task sent back to also receives `input.rework` — the round, the task the decision came from, the person's reason, and that task's output at the moment of the decision. Nothing else about the prompt changes, so a template that never uses a gate keeps exactly the prompt it always had.
 
-A task may carry its own runtime configuration — `agent`, `model`, `reasoning_effort`, `max_tokens`, `agent_preset`, `retry`, and the `human` gate flag — and a create may carry a `defaults` object with the same fields minus `agent` and `human`. Any task may also declare an `owner` (at most 30 characters): free text naming who is accountable for that node. It is stored verbatim, shown on the graph and in every task table, and never sent to the task's child agent. Every field is optional; see [how a task resolves its configuration](#how-a-task-resolves-its-configuration) for what an omitted field falls back to. Because each task runs in its own Session, two nodes of one template can run on two different models.
+A task may carry its own runtime configuration — `agent`, `model`, `reasoning_effort`, `max_tokens`, `agent_preset`, `retry`, and the `human` gate flag — and a create may carry a `defaults` object with the same fields minus `agent` and `human`. Every field is optional; see [how a task resolves its configuration](#how-a-task-resolves-its-configuration) for what an omitted field falls back to. Because each task runs in its own Session, two nodes of one template can run on two different models.
+
+Ownership is not a template field. Who is accountable is decided when the run starts: every node gets one, defaulting to the current user. `sop_run`'s optional `owners` map names free-text owners (a name, role, or team, at most 30 characters) by task id — qualified ids such as `check.extract` for spliced tasks — for nodes someone else owns. A key naming no task, or a blank or over-long owner, is refused with `SOP_OWNER_INVALID`. Owners are stored with the run, shown on the run's DAG, task tables, and approval card, and never sent to the child agent.
 
 ### Bundled skill
 
@@ -391,7 +395,7 @@ The bundle registers one model-invocable skill named `sop` (`dsh-sop/skill`), th
 
 ## State
 
-Templates live in the `dsh_sop_templates` storage domain (`ctx.storageDomain`, format v4, reading v1–v3 rows), persisted as `$DSH_HOME/storages/dsh_sop_templates.json`, so they survive Sessions and are shared by every Session on the host. v3 added the lifecycle fields (`archived`, `updatedAt`) and v4 the optional `retry` policy on tasks and defaults, so an older row reads unchanged. Deleting that file clears every template — including archived ones, which is the one operation archiving cannot undo.
+Templates live in the `dsh_sop_templates` storage domain (`ctx.storageDomain`, format v9, reading v1–v8 rows), persisted as `$DSH_HOME/storages/dsh_sop_templates.json`, so they survive Sessions and are shared by every Session on the host. v3 added the lifecycle fields (`archived`, `updatedAt`), v4 the optional `retry` policy on tasks and defaults, and v9 moved ownership from the template to the run: a stored task that still carries the old `owner` is read and dropped, so older rows stay readable. Deleting that file clears every template — including archived ones, which is the one operation archiving cannot undo.
 
 A run records its **resolved per-task configuration** in its own `plugin:dsh-sop/run` record, so the run stays reproducible from its own log even after the template gains a newer version with different routing. It records the **resolved retry policy** the same way: raising or removing a policy in a later version cannot rewrite what an earlier run actually did, and the run detail's Retry column reads that record rather than re-deriving it. A task that authored no policy has no entry, which is also how rows written before the policy existed read — both mean "tried once".
 

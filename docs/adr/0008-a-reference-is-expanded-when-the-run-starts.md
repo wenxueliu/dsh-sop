@@ -46,7 +46,7 @@ retroactively change what a run does. The structural snapshot
 aliases, so resume rebuilds the recorded graph instead of re-expanding against
 today's catalog.
 
-**What a reference cannot carry.** `retry`, `human`, `owner`, `output`, and the
+**What a reference cannot carry.** `retry`, `human`, `output`, and the
 runtime fields (`agent`, `model`, `reasoningEffort`, `maxTokens`, `agentPreset`)
 have no node to land on once the reference disappears. Authoring rejects them and
 points at the referenced template's tasks. This is the deliberate cost of the

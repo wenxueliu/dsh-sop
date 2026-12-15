@@ -362,10 +362,10 @@ describe('askGateDecision', () => {
     await askGateDecision(owned as never, { gate: { ...gate, owner: '张三 / 架构组' }, titles, agent: {} })
     expect(owned.asked[0]?.questions[0]?.detail).toContain('**Owner.** 张三 / 架构组')
 
-    // Silence would read as "the card forgot", not as "the template declared none".
+    // Silence would read as "the card forgot", not as "the run recorded none".
     const unowned = seam([{ id: 'sop-gate-decision', selected: [GATE_APPROVE_LABEL] }])
     await askGateDecision(unowned as never, { gate, titles, agent: {} })
-    expect(unowned.asked[0]?.questions[0]?.detail).toContain('**Owner.** not declared')
+    expect(unowned.asked[0]?.questions[0]?.detail).toContain('**Owner.** not recorded')
   })
 
   it('words an escalation as rejected work, and accepts it with its own label', async () => {

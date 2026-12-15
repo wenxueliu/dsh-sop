@@ -142,7 +142,7 @@ export const taskRecordSchema = z.object({
   human: z.boolean().optional(),
   /** Whether the task is a check node; written with the initial `pending` row. */
   check: z.boolean().optional(),
-  /** Who is accountable for the task; written with the initial `pending` row. */
+  /** Who the run made accountable for the task; written with the initial `pending` row. */
   owner: z.string().min(1).max(30).optional(),
   /**
    * Instance path the task was spliced under; written with the initial `pending`

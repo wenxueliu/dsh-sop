@@ -12,7 +12,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { declinedError, reviewDraft } from './confirm.ts'
 import type { UserQuestions } from './confirm.ts'
 import { SopError } from './errors.ts'
-import type { CheckSpec, CreateTemplateInput, RetryPolicyView, TaskDefaultsView, TaskDefinition } from './types.ts'
+import type { CheckSpec, CreateTemplateInput, RetryPolicyView, TaskDefaultsView, TaskDefinition, TaskOwners } from './types.ts'
 
 /** Cordis plugin name. */
 export const name = 'sop-tools'
@@ -134,7 +134,6 @@ function taskOf(task: {
   agent_preset?: string | undefined
   output?: string | undefined
   human?: boolean | undefined
-  owner?: string | undefined
   checks?: readonly CheckArgs[] | undefined
   max_returns?: number | undefined
   retry?: {
@@ -162,7 +161,6 @@ function taskOf(task: {
     ...task.agent_preset === undefined ? {} : { agentPreset: task.agent_preset },
     ...task.output === undefined ? {} : { output: task.output },
     ...task.human === true ? { human: true } : {},
-    ...task.owner === undefined ? {} : { owner: task.owner },
     ...checks === undefined ? {} : { checks },
     ...task.max_returns === undefined ? {} : { maxReturns: task.max_returns },
     ...retry === undefined ? {} : { retry },
@@ -257,7 +255,7 @@ const TASK_ITEM_SCHEMA = {
         template_id: { type: 'string', required: true, description: 'Template whose graph is spliced in when the run starts. The reference itself does not execute.' },
         version: { type: 'integer', description: 'Version to splice; omit to pin whatever the template serves when the run starts. The resolved version is recorded with the run.' },
       },
-      description: 'Run another template\'s tasks as part of this graph. Declare it instead of `do`; the run executes the referenced tasks under `<id>.<task>` ids. A reference cannot set agent/model/retry/human/owner/output — declare those on the referenced template\'s tasks.',
+      description: 'Run another template\'s tasks as part of this graph. Declare it instead of `do`; the run executes the referenced tasks under `<id>.<task>` ids. A reference cannot set agent/model/retry/human/output — declare those on the referenced template\'s tasks.',
     },
     depends_on: { type: 'array', items: { type: 'string' }, description: 'Task ids that must finish before this task starts.' },
     agent: { type: 'string', description: 'Subagent provider for this task; overrides the template default.' },
@@ -267,10 +265,6 @@ const TASK_ITEM_SCHEMA = {
     agent_preset: { type: 'string', description: 'Agent preset id giving this task\'s child its own composition; the provider must support it.' },
     output: { type: 'string', description: 'Expected artifact, passed to the child as guidance. Also what a SILENT failure is judged against.' },
     retry: RETRY_SCHEMA,
-    // The 30-character cap is enforced by the domain schema, not here: this DSL
-    // has no `maxLength`, and a description the model reads is a better guide
-    // than a constraint the tool layer would have to re-implement anyway.
-    owner: { type: 'string', description: 'Who is accountable for this node, in your own words: a person, a role, a team. Free text, at most 30 characters; the host stores it verbatim and never interprets it.' },
     human: { type: 'boolean', description: 'Open a human gate after this task: the task still runs, but its dependents wait until a person approves the output or sends the work back to an earlier task with a reason. Use it where a person must review before the next step spends money (a design review, a plan approval, a draft sign-off).' },
     checks: { type: 'array', items: CHECK_SCHEMA, description: 'Verifiers this node runs in parallel instead of a `do`. All must pass before dependents start; a failure returns work to the target its cause declares. The verdicts are never given to downstream tasks, and a check node cannot also set `human`, `output`, or `sub_sop`. Add one only where a model has actually missed a node, or where a wrong artifact would otherwise surface much later.' },
     max_returns: { type: 'integer', description: 'Check nodes: how many times this node may send work back automatically before a person must decide. Default 2; the host caps it.' },
@@ -300,7 +294,7 @@ export function apply(ctx: Context): void {
     name: 'sop_template',
     description: [
       'Author, list, or read durable DAG sop templates. Use this when the user asks for a multi-step sop that should run as separate agents, or asks to see or revise a saved one.',
-      'A template is a named task graph; each task runs in its own new Session and may depend on earlier tasks. A task is either a `do` instruction or a `sub_sop` reference to another template version. A reference is expanded when a run starts: the referenced tasks join the same graph under `<reference id>.<task id>` ids, the reference node itself never executes, and the run stays one flat sop — same retry, gates, timeouts, and resume as a hand-written graph. A reference cannot set retry/human/owner/output/agent/model; declare those on the referenced template\'s tasks. Prefer a reference when the same sequence is reused by more than one template; prefer copying the steps when the sequence is one-off.',
+      'A template is a named task graph; each task runs in its own new Session and may depend on earlier tasks. A task is either a `do` instruction or a `sub_sop` reference to another template version. A reference is expanded when a run starts: the referenced tasks join the same graph under `<reference id>.<task id>` ids, the reference node itself never executes, and the run stays one flat sop — same retry, gates, timeouts, and resume as a hand-written graph. A reference cannot set retry/human/output/agent/model; declare those on the referenced template\'s tasks. A template does not name who owns its tasks: the run start does. Prefer a reference when the same sequence is reused by more than one template; prefer copying the steps when the sequence is one-off.',
       'A task\'s `do` must be self-contained: its child Session sees only `do`, the run `params`, and its upstream tasks\' outputs, never this conversation. A spliced template shares the run\'s `params`; its first tasks additionally receive the outputs of the reference\'s `depends_on` under `input.entry` (a string for one dependency, an object keyed by their task names for several), plus the usual `input.upstream`. If two assemblies must receive different inputs, give them different upstream tasks or run them as separate runs — a reference takes no arguments.',
       'A template is also one scenario\'s SOP — a standing sequence reused every time that scenario comes up ("write the weekly digest", "review a batch of contracts"), not a one-off script. Distinguish three kinds of change before acting: a new INPUT (another topic, article, or batch) is sop_run\'s `params`, so the template is untouched; a changed SOP (another step, a different dependency, a rewritten instruction, new defaults) is the NEXT VERSION of the same template, so pass the original template_id; only a different SCENARIO (a different goal and artifact) deserves a new template, which is create without a template_id.',
       'AUTHORING IS TWO STEPS. First call action "preview" with the full draft: it validates structure, the graph, and whether this host can run every task, and returns `violations` (problems that block a create), `warnings` (notes worth showing), and a rendered `markdown` summary. Nothing is written. Fix every violation and preview again; repeat as many times as needed, and ask the user about anything still ambiguous with ask_user_question rather than guessing — a task\'s `do` is the only thing its child will ever see, so a vague instruction cannot be repaired later.',
@@ -426,7 +420,8 @@ export function apply(ctx: Context): void {
       'Start, inspect, list, resume, abort, or delete sop runs of a template created by sop_template. A run started from a template that references another one executes the EXPANDED graph: its tasks are the referenced templates\' tasks under qualified ids such as `check.extract`, and the run view lists each spliced version under `instances`. Use those qualified ids when settling a gate. The reference node does not appear.',
       'start returns immediately with the run id; the tasks keep executing in the background.',
       'Poll with action "get" until status is succeeded, failed, aborted, or interrupted, then read each task output from the same result. There is no completion notification, so report progress to the user between polls instead of waiting silently.',
-      'Example: sop_run { "action": "start", "template_id": "tech-article", "params": { "topic": "cooling" } }, then sop_run { "action": "get", "run_id": "<run id>" } until it settles.',
+      'Example: sop_run { "action": "start", "template_id": "tech-article", "params": { "topic": "cooling" }, "owners": { "research": "李雷", "draft": "韩梅梅" } }, then sop_run { "action": "get", "run_id": "<run id>" } until it settles.',
+      'OWNERS. Who is accountable for each node is set when the run starts, not authored in the template: the template is written before the people are known, and the run always assigns one to every node. `owners` is optional: map task ids to free-text owners (name, role, or team, at most 30 characters) for tasks someone other than the current user is accountable for — qualified ids such as `check.extract` for spliced tasks. Any task left out defaults to the current user. A key naming no task, or a blank or over-long owner, is refused with SOP_OWNER_INVALID listing every violation. Owners are stored with the run, shown on its graph, task table, and approval card, and never sent to the task\'s child agent. On resume, omit `owners` to carry the predecessor\'s assignment, or pass a map to change it; omitted tasks default to the current user.',
       'A task that failed may already have been retried: read each task\'s `attempts` and its `failure.kind`. "LOOP" means its retry budget is spent; "HARD" with a runtime message means this host cannot run it and another attempt will not help.',
       'When a run stopped with unfinished tasks (failed, aborted, or interrupted), use action "resume": it starts a NEW run that keeps every finished task\'s output and re-executes only the rest. The old run is left as it was, and the new one names it in `resumedFrom`. A resume needs the same template version and the same `params`; a succeeded run is not resumable — start it again instead. Nothing resumes automatically after a restart, so deciding to spend the money again is yours.',
       'HUMAN GATES. A template may mark a task `human: true`. That task still runs; when it finishes the run stops at a gate and status becomes "awaiting_human" — not failed, not finished. Its dependents have not started.\n\nThe gate is normally settled by a card in the conversation, opened by the scheduler itself. `gates[].presented: true` means that card is already in front of the user: report the situation and STOP — do not ask the same question again, and do not approve or rework. Asking again replaces the card the user is answering and loses your answer.\n\nOnly when no card could be shown (no client, no user-questions service, the person dismissed it) is the decision yours to relay: ask the user in your own words, then pass their answer with action "approve" (task_id + nothing else) or "rework" (task_id + target + feedback). A rework resets `target` and every task downstream of it into a new round, and the rerun receives the user\'s reason; it does not spend a retry. Reads `gates[].targets` for the tasks that can be sent back to, and `tasks[].round` for how many rounds a task has run. NEVER approve or rework on your own judgement: ask the user, then pass on their answer.',
@@ -443,6 +438,7 @@ export function apply(ctx: Context): void {
       template_id: { type: 'string', description: 'Template to run, required for start.' },
       template_version: { type: 'integer', description: 'Template version to run; defaults to the current version.' },
       params: { type: 'json', description: 'Run parameters passed to every task as input.params. On a resume it must match the run being continued.' },
+      owners: { type: 'json', description: 'Optional for start: who is accountable for tasks other than the current user, keyed by task id (qualified ids such as check.extract for spliced tasks). Each value is free text of at most 30 characters; a task left out defaults to the current user, so every node still has an owner. Unknown ids and blank or over-long values are refused. On resume, omit to keep the predecessor\'s owners or pass a map to change them; omitted tasks default to the current user.' },
       agent: { type: 'string', description: 'Subagent provider for tasks without their own agent; omit to use the sop default.' },
     },
     output: jsonOutput({ type: 'json' }),
@@ -460,6 +456,7 @@ export function apply(ctx: Context): void {
             ...args.template_version === undefined ? {} : { templateVersion: args.template_version },
             ...args.params === undefined ? {} : { params: args.params },
             ...args.agent === undefined ? {} : { agent: args.agent },
+            ...args.owners === undefined ? {} : { owners: args.owners as TaskOwners },
           }),
         })
       }
@@ -470,6 +467,7 @@ export function apply(ctx: Context): void {
             runId: args.run_id,
             ...args.params === undefined ? {} : { params: args.params },
             ...args.agent === undefined ? {} : { agent: args.agent },
+            ...args.owners === undefined ? {} : { owners: args.owners as TaskOwners },
           }),
         })
       }

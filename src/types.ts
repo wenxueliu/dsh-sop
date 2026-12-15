@@ -24,7 +24,8 @@ export type RetryPolicyView = {
  * graph is spliced into the parent graph, and the reference node disappears.
  *
  * A reference carries no execution settings. The tasks it contributes keep their
- * own instructions, retry policies, gates, and owners from the referenced version.
+ * own instructions, retry policies, and gates from the referenced version; who
+ * is accountable for each task is assigned when a run starts.
  */
 export type SubSopRef = {
   /** The template whose graph is spliced in. */
@@ -116,11 +117,6 @@ export type TaskDefinition = {
   output?: string | undefined
   /** Retry policy for this task; overrides the version's shared policy. */
   retry?: RetryPolicyView | undefined
-  /**
-   * Who is accountable for this node, as the author wrote it: a name, a role, a
-   * team. Free text, at most 30 characters, never interpreted by the host.
-   */
-  owner?: string | undefined
   /**
    * Whether this task opens a human gate: its work still runs, but the run does
    * not continue past it until a person approves, or sends the work back to an
@@ -286,7 +282,7 @@ export type TaskView = {
   round?: number | undefined
   /** Whether this task opens a human gate. */
   human?: boolean | undefined
-  /** Who is accountable for this task, as the template declared it. */
+  /** Who the run made accountable for this task when it started. */
   owner?: string | undefined
   /** Instance path the task was spliced under; absent for the root template's own tasks. */
   instance?: string | undefined
@@ -320,6 +316,12 @@ export type CreateTemplateInput = {
   defaults?: TaskDefaultsView | undefined
 }
 
+/**
+ * Who is accountable for each task of one run, keyed by the task's qualified id
+ * in the expanded graph (`<instance path>.<authored id>` for a spliced task).
+ */
+export type TaskOwners = Record<string, string>
+
 /** Input for {@link SopService.startRun}. */
 export type StartRunRequest = {
   templateId: string
@@ -328,6 +330,12 @@ export type StartRunRequest = {
   params?: JsonValue | undefined
   /** Run-level subagent provider override for tasks without their own `agent`. */
   agent?: string | undefined
+  /**
+   * Who is accountable for tasks other than the current user, keyed by their
+   * qualified id. Every node still has an owner: a task absent from this map
+   * takes the current user, while an unknown key or a malformed value is refused.
+   */
+  owners?: TaskOwners | undefined
 }
 
 /** Input for {@link SopService.resumeRun}. */
@@ -338,6 +346,12 @@ export type ResumeRunRequest = {
   params?: JsonValue | undefined
   /** Run-level provider override, as for a fresh start. */
   agent?: string | undefined
+  /**
+   * Who is accountable for tasks other than the current user, keyed by their
+   * qualified id. Omitted means the predecessor's owners carry over; a supplied
+   * map replaces that assignment, with omitted tasks taking the current user.
+   */
+  owners?: TaskOwners | undefined
 }
 
 /**

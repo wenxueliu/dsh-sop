@@ -17,7 +17,6 @@ const chain = {
       do: `Step ${String(index + 1)} of the plan.`,
       output: `artifact-${String(index + 1)}`,
       dependsOn: index === 0 ? [] : [`node-${String(index).padStart(2, '0')}`],
-      owner: index % 2 === 0 ? '设计组' : '评审人',
     })),
   }],
 }

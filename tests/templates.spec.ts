@@ -80,6 +80,10 @@ describe('taskDefinitionSchema', () => {
   it('rejects a blank model', () => {
     expect(() => taskDefinitionSchema.parse({ id: 'a', do: 'work', model: '  ' })).toThrow()
   })
+
+  it('rejects an owner on a new task definition', () => {
+    expect(() => taskDefinitionSchema.parse({ id: 'a', do: 'work', owner: '张三' })).toThrow()
+  })
 })
 
 describe('template schema generations', () => {
@@ -96,10 +100,22 @@ describe('template schema generations', () => {
     expect(parsed.versions[0]?.tasks[0]?.model).toBeUndefined()
   })
 
-  it('declares v8 while still accepting v1 through v7 rows', () => {
-    // v8 adds the optional check node; every earlier row still reads.
-    expect(templatesDomain.version).toBe(8)
-    expect(templatesDomain.compatibleVersions).toEqual([1, 2, 3, 4, 5, 6, 7])
+  it('declares v9 while still accepting v1 through v8 rows', () => {
+    // v9 moves the task owner to the run; every earlier row still reads.
+    expect(templatesDomain.version).toBe(9)
+    expect(templatesDomain.compatibleVersions).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  })
+
+  it('drops the owner a stored version still carries', () => {
+    const parsed = templateRecordSchema.parse({
+      ...v1Record,
+      versions: [{
+        version: 1,
+        createdAt: 1,
+        tasks: [{ id: 'a', do: 'work', owner: '张三' }],
+      }],
+    })
+    expect(parsed.versions[0]?.tasks[0]).not.toHaveProperty('owner')
   })
 
   it('reads a row without lifecycle fields as a live template', () => {
@@ -312,12 +328,11 @@ describe('template references', () => {
 
   it('rejects execution settings on a reference, naming the field', () => {
     const violations = validateTemplate([
-      { id: 'check', subSop: { templateId: 'fact-check' }, retry: { maxAttempts: 2 }, human: true, owner: 'team' },
+      { id: 'check', subSop: { templateId: 'fact-check' }, retry: { maxAttempts: 2 }, human: true },
     ])
     const text = violations.join('\n')
     expect(text).toContain('sub-sop reference cannot set `retry`')
     expect(text).toContain('cannot set `human`')
-    expect(text).toContain('cannot set `owner`')
   })
 
   it('stores a reference version only when pinned', () => {

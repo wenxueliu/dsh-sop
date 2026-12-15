@@ -21,6 +21,7 @@ export type SopErrorCode =
   | 'SOP_GATE_TARGET_INVALID'
   | 'SOP_GATE_UNSETTLED'
   | 'SOP_REFERENCE_INVALID'
+  | 'SOP_OWNER_INVALID'
 
 /** Typed error for SOP failures. */
 export class SopError extends HarnessError {

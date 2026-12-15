@@ -90,8 +90,10 @@ pnpm migrate-storage
 1. `sop_template`（`preview`）→ 校验草案，不写盘；一条记录都还没建，你就先看到所有 `violations`
 2. **弹出一张审阅卡片**，上面是渲染好的草案；你点 **Create** 确认（点 **Keep editing** 则连同你的反馈打回去改）
 3. `sop_template`（`create`）→ 落盘，得到模板 id，例如 `tpl-3e3fb3566297`
-4. `sop_run`（`start`）→ 立即返回 `run_id`，任务在后台跑
+4. `sop_run`（`start`）→ 给每个任务定好责任人（没有写进 `owners` 的任务默认归当前用户），并立即返回 `run_id`，任务在后台跑
 5. `sop_run`（`get`）→ 轮询到 `succeeded` / `failed`，再把每个任务的 `output` 读给你听
+
+责任人默认是当前用户，所以智能体不需要逐节点追问；只有用户明确指出某个节点由别人负责时才需要写。模板不保存责任人，因为写模板时还无法知道将来这次 run 会由谁来做。
 
 ![一次创作：preview 只校验、审阅卡片由你确认、create 重新校验后落盘，随后 start 与 get](docs/diagrams/authoring.zh.svg)
 
@@ -138,7 +140,7 @@ pnpm migrate-storage
 
 run 启动时，被引用版本的任务会拼进同一张图，id 加实例前缀（`check.extract`），整次运行仍然是一张**扁平的任务图**——没有子 run，也没有第二套生命周期。引用的 `depends_on` 接到被引用图的入口任务，引用的下游等它的出口任务；入口任务通过 `input.entry` 拿到实际的上游数据，而拼接图内部的任务仍看到自己模板的上游 id，所以被复用的指令不必知道调用方的图。整张图共享本次 run 的 `params`。
 
-引用上不能写 `retry`、`human`、`owner`、`output` 以及运行时字段——写在被引用模板的任务上。不写 `version` 时，run 启动那一刻解析为目标模板的当前版本并记进 run；run 记录解析后的版本与整份展开结构，所以目标模板之后追加版本，不会改写已完成或已恢复的 run。宿主用 `maxNestedDepth`（3）与 `maxExpandedTasks`（128）给组合设上限；环、已归档目标和缺失版本在 run 启动前就会被拒绝。见 [ADR 0008](docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md)。
+引用上不能写 `retry`、`human`、`output` 以及运行时字段——写在被引用模板的任务上。不写 `version` 时，run 启动那一刻解析为目标模板的当前版本并记进 run；run 记录解析后的版本与整份展开结构，所以目标模板之后追加版本，不会改写已完成或已恢复的 run。宿主用 `maxNestedDepth`（3）与 `maxExpandedTasks`（128）给组合设上限；环、已归档目标和缺失版本在 run 启动前就会被拒绝。见 [ADR 0008](docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md)。
 
 ### 一个真实例子
 
@@ -373,7 +375,7 @@ sop_run { "action": "rework", "run_id": "run-abc123", "task_id": "implementation
 - **`archive` 是归档，不是删除。** 一条已记录的 run 里写着它的模板，删掉那一行会让这个引用悬空；归档会保留每个版本和每次 run 的可读性，默认从 `list` 里隐藏，并且在恢复之前**既拒绝新的 run、也拒绝追加新版本**。它和 create 一样要过阻塞式确认。`unarchive` 直接恢复、不问任何人——因为恢复访问从来不是危险的方向。
 - **`update` 只改元数据**：名称和描述，且保持 id 不变，所以每次 run 都还链着它。传入空字符串 `description` 表示清空该字段。任务图按版本不可变：改任务图不是 update，而是新版本，也就是那条追加路径。
 
-`sop_run` — `start` / `get` / `list` / `resume` / `abort` / `delete`。`start` 立即返回 run id；任务在后台继续执行，模型轮询 `get`，直到状态为 `succeeded`、`failed`、`aborted` 或 `interrupted`。任务的 `output` 与 `error` 出现在同一个结果里，同时还带 `attempts` 和它的 `failure` 信封。`resume` 把终态 run 续成新 run（见上文）。
+`sop_run` — `start` / `get` / `list` / `resume` / `abort` / `delete`。`start` 给每个任务定好责任人（除非 `owners` 另有指定，否则默认是当前用户），并立即返回 run id；任务在后台继续执行，模型轮询 `get`，直到状态为 `succeeded`、`failed`、`aborted` 或 `interrupted`。任务的 `output` 与 `error` 出现在同一个结果里，同时还带 `attempts` 和它的 `failure` 信封。`resume` 把终态 run 续成新 run，沿用前一次 run 的责任人，除非传入一份新映射（见上文）。
 
 每个任务的 prompt 是如下形状的 JSON，与 harness_framework 一致：
 
@@ -383,13 +385,15 @@ sop_run { "action": "rework", "run_id": "run-abc123", "task_id": "implementation
 
 任务可以带自己的运行时配置——`agent`、`model`、`reasoning_effort`、`max_tokens`、`agent_preset` 与 `retry`；create 还可以带一个 `defaults` 对象，字段相同但不含 `agent`。每个字段都可省略；省略后回退到哪一层，见 [一个任务如何解析配置](#一个任务如何解析配置)。由于每个任务在独立会话中运行，一条模板里的两个节点可以跑在两个不同模型上。
 
+责任人不是模板字段。谁负责是在 run 启动时决定的：每个节点都会有责任人，默认是当前用户；`sop_run` 的可选 `owners` 映射按任务 id 给出其他责任人（拼接进来的任务用 `check.extract` 这样的限定 id），每个值是一段自由文本（姓名、角色或团队，最长 30 个字符）。多出图上不存在的 id，或者责任人留空、超长，启动就会以 `SOP_OWNER_INVALID` 被拒绝。责任人随 run 保存，显示在 run 的 DAG、任务表和审批卡片上，且绝不传给子智能体。
+
 ### 内置技能
 
 插件注册了一个面向模型、按需加载的技能 `sop`（`dsh-sop/skill`），它是创建与执行 SOP 的指令集。它要求智能体在调用工具前先检查 SOP 的必填输入（场景、任务图、运行参数、模板身份）与宿主运行时（默认 provider、provider/model/preset 能力、宿主上限），缺失或含糊时先调用 `ask_user_question` 询问用户。每次加载都会把已解析的 `dsh-sop` 配置（默认 provider、重试/超时/校验上限）追加到正文，技能里给的是这台宿主的真实上限，而不是猜测。源文件是 `skills/sop/SKILL.md`，provider 在 `src/skill.ts`。用户目录下同名的 `sop` 技能会遮蔽内置版本，与其他内置技能一致。
 
 ## 状态
 
-模板存放在 `dsh_sop_templates` storage domain（`ctx.storageDomain`，格式 v4，仍可读 v1–v3 行）中，落盘为 `$DSH_HOME/storages/dsh_sop_templates.json`，因此能跨 Session 存活，并由宿主上的每个 Session 共享。v3 新增了生命周期字段（`archived`、`updatedAt`），v4 新增任务与 defaults 上可选的 `retry` 策略，都是可选的，所以旧行读出来不变。删除这个文件等于清空所有模板——**包括已归档的**，这是归档唯一无法撤销的操作。
+模板存放在 `dsh_sop_templates` storage domain（`ctx.storageDomain`，格式 v9，仍可读 v1–v8 行）中，落盘为 `$DSH_HOME/storages/dsh_sop_templates.json`，因此能跨 Session 存活，并由宿主上的每个 Session 共享。v3 新增了生命周期字段（`archived`、`updatedAt`），v4 新增任务与 defaults 上可选的 `retry` 策略，v9 把责任人从模板移到 run：旧版本里仍带着 `owner` 的任务会被读出并丢弃该字段，所以旧行依然可读。删除这个文件等于清空所有模板——**包括已归档的**，这是归档唯一无法撤销的操作。
 
 一次运行会把自己的**已解析逐任务配置**写进它自己的 `plugin:dsh-sop/run` 记录，因此即使模板之后追加了路由不同的新版本，这次运行仍可从它自己的日志复现。**已解析的重试策略**也按同样方式记录：之后调高或删掉策略，改不动这次运行实际做过的事；运行详情里的「重试」列读的就是这条记录，而不是重新推导。没有写策略的任务没有对应条目——重试出现之前记录的行读出来也是这样，两者都表示「只尝试一次」。
 

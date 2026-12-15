@@ -309,7 +309,6 @@ export function configDocument(template: TemplateSummaryView, version: TemplateV
       ...task.maxTokens === undefined ? {} : { maxTokens: task.maxTokens },
       ...task.agentPreset === undefined ? {} : { agentPreset: task.agentPreset },
       ...task.output === undefined ? {} : { output: task.output },
-      ...task.owner === undefined ? {} : { owner: task.owner },
       // The document is what `sop_template` accepts, so it carries the gate
       // flag too: an author can copy a gated version and change one node.
       ...task.human === true ? { human: true } : {},

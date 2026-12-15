@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { apply, hostSection, parseSkill } from '../src/skill.ts'
+import { currentUserName } from '../src/owners.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const skillFile = join(root, 'skills/sop/SKILL.md')
@@ -118,6 +119,7 @@ describe('the bundled sop skill', () => {
     expect(definition.content).toContain('Script checks are disabled')
     expect(definition.content).toContain('max attempts per task: 5')
     expect(definition.content).toContain('Parallel tasks: up to 4')
+    expect(definition.content).toContain(`Default task owner for any node a run's \`owners\` map leaves out: \`${currentUserName()}\``)
   })
 
   it('omits the host section instead of inventing defaults when the service is absent', () => {

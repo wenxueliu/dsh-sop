@@ -76,11 +76,6 @@ export const taskDefinitionSchema = z.object({
   agentPreset: z.string().trim().min(1).max(80).optional(),
   output: z.string().trim().min(1).max(400).optional(),
   retry: retryPolicySchema.optional(),
-  /**
-   * Who is accountable for this node. Free text the author chooses — a name, a
-   * role, a team — so it is validated for length only, never for format.
-   */
-  owner: z.string().trim().min(1).max(30).optional(),
   /** Opens a human gate: the run stops here until a person approves or sends work back. */
   human: z.boolean().optional(),
   /** Verifiers this node runs in parallel instead of executing a `do`. */
@@ -102,10 +97,21 @@ export const templateDefaultsSchema = z.object({
   retry: retryPolicySchema.optional(),
 }).strict()
 
+/**
+ * A stored task may still carry the `owner` that versions through v8 allowed.
+ * Ownership moved to the run, so the old value is dropped on read instead of
+ * being shown as if a template still assigned it. Authoring uses the strict
+ * {@link taskDefinitionSchema} and never sees the field.
+ */
+const storedTaskDefinitionSchema = z.object({
+  ...taskDefinitionSchema.shape,
+  owner: z.string().trim().min(1).max(30).optional(),
+}).strict().transform(({ owner: _owner, ...task }) => task)
+
 /** One immutable template version. */
 export const templateVersionSchema = z.object({
   version: z.number().int().positive(),
-  tasks: z.array(taskDefinitionSchema).min(1).max(64),
+  tasks: z.array(storedTaskDefinitionSchema).min(1).max(64),
   createdAt: z.number(),
   /** Absent in v1 rows; every field is optional, so v1 stays readable. */
   defaults: templateDefaultsSchema.optional(),
@@ -138,13 +144,15 @@ export type TemplateVersion = z.infer<typeof templateVersionSchema>
 /** The template catalog domain. */
 export const templatesDomain = defineDomain({
   name: 'dsh_sop_templates',
-  // 7: a task may reference another template version instead of carrying a `do`.
-  version: 8,
+  // 8: a task may declare check nodes. 9: ownership moved from the template to
+  // the run; the old field is accepted on read and dropped.
+  version: 9,
   // v1 rows lack `defaults` and the new task fields; v1/v2 lack the lifecycle
   // fields, v3 the retry policy, v4 the human gate, v5 the task owner, v6 the
-  // sub-SOP reference, v7 the check node. All of them are optional, so
+  // sub-SOP reference, v7 the check node. v9 moves the owner to the run; a
+  // stored task that still carries one is accepted and dropped on read, so
   // older rows stay readable unchanged.
-  compatibleVersions: [1, 2, 3, 4, 5, 6, 7],
+  compatibleVersions: [1, 2, 3, 4, 5, 6, 7, 8],
   tables: { templates: domainTable<string, TemplateRecord>(templateRecordSchema) },
 })
 
@@ -215,7 +223,7 @@ export function validateTemplate(tasks: readonly TaskDefinition[]): string[] {
     // describe how a child Session runs have nowhere to land. Rejecting them is
     // kinder than silently dropping an author's retry or gate.
     if (hasReference) {
-      for (const field of ['agent', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'output', 'retry', 'owner', 'human'] as const) {
+      for (const field of ['agent', 'model', 'reasoningEffort', 'maxTokens', 'agentPreset', 'output', 'retry', 'human'] as const) {
         if (task[field] === undefined) continue
         violations.push(`tasks[${String(index)}].${field}: a sub-sop reference cannot set \`${field}\`; declare it on the referenced template's tasks`)
       }

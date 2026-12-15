@@ -85,7 +85,7 @@ const taskViewSchema = z.object({
   returns: z.number().int().nonnegative().optional(),
   /** The latest result of each check the node declared, by declaration index. */
   verdicts: z.array(checkVerdictSchema).optional(),
-  /** Who is accountable for this task, as the template declared it. */
+  /** Who the run made accountable for this task when it started. */
   owner: z.string().optional(),
   /** Instance path the task was spliced under; absent for the root template's own tasks. */
   instance: z.string().optional(),
@@ -368,7 +368,7 @@ export function createProjection(): ProjectionDefinition<'sop', SopState> & {
     key: 'sop',
     // 8: a run may execute an expanded graph, so it carries the spliced versions
     // and (host-side) the recorded snapshot a resume rebuilds from.
-    // 7: each task also carries the owner its template declared.
+    // 7: each task also carries the owner its run declared at start.
     // 6: a run reports the human gates holding it, and each task its rework round,
     // so a run waiting on a person reads as waiting rather than as unfinished.
     stateVersion: 8,

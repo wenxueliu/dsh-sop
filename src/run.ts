@@ -100,7 +100,7 @@ export interface OpenGate {
   /** Where the work may be sent back to: the task itself and its ancestors, nearest first. */
   readonly targets: string[]
   /**
-   * Who the template made accountable for this node, when it said.
+   * Who the run made accountable for this node when it started.
    *
    * On the gate rather than only in the graph: a review is a decision about
    * someone's work, and the person approving may not be that person.
@@ -131,6 +131,12 @@ export type DagRunOptions = {
   tasks: readonly TaskDefinition[]
   params?: JsonValue
   maxConcurrentTasks: number
+  /**
+   * Who is accountable for each task, keyed by task id. The scheduler never
+   * interprets it; it carries the value onto a gate for the reviewer. Absent
+   * entries are tasks recorded before ownership became a runtime input.
+   */
+  owners?: Readonly<Record<string, string>> | undefined
   /**
    * Run one task attempt. `started` reports the published child session so the
    * transition record carries it; the signal aborts on run abort and task timeout.
@@ -601,7 +607,7 @@ export class DagRun {
       round: state.round,
       output: state.output ?? '',
       targets: this.ancestryOf(state.task.id),
-      ...state.task.owner === undefined ? {} : { owner: state.task.owner },
+      ...this.options.owners?.[state.task.id] === undefined ? {} : { owner: this.options.owners[state.task.id] },
       ...state.escalated ? { escalated: true } : {},
     }
   }

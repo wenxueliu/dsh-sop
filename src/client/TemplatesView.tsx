@@ -381,7 +381,6 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
             <thead>
               <tr>
                 <th scope="col">ID</th>
-                <th scope="col">{t('task.owner')}</th>
                 <th scope="col">{t('dag.dependsOn')}</th>
                 <th scope="col">{t('task.output')}</th>
               </tr>
@@ -390,11 +389,6 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
               {(selectedVersion?.tasks ?? []).map(task => (
                 <tr key={task.id}>
                   <td className="dsh-sop-mono" data-label="ID">{task.id}</td>
-                  <td data-label={t('task.owner')}>
-                    {task.owner === undefined
-                      ? <span className="dsh-sop-configUnset" title={t('task.ownerHint')}>{t('task.ownerUnset')}</span>
-                      : <span title={t('task.ownerHint')}>{task.owner}</span>}
-                  </td>
                   <td className="dsh-sop-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
                   <td className="dsh-sop-cellText" data-label={t('task.output')}>
                     {task.subSop === undefined
@@ -497,7 +491,6 @@ function templateGraph(version: TemplateVersionView | undefined): DagGraphTask[]
       ...routing === '' ? {} : { subtitle: routing },
       detail: reference === undefined ? task.do : `Splices ${reference.templateId} into this template when a run starts.`,
       instruction: reference === undefined ? task.output ?? (task.do ?? '').split('\n', 1)[0] : reference.templateId,
-      ...task.owner === undefined ? {} : { owner: task.owner },
     }
   })
 }

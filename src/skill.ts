@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import { BUNDLED_SKILL_RANK } from '@deepseek-ai/dsh-skill'
 import type { SkillCandidate, SkillDefinition } from '@deepseek-ai/dsh-skill'
+import { currentUserName } from './owners.ts'
 
 /** Cordis plugin name. */
 export const name = 'sop-skill'
@@ -111,6 +112,7 @@ export function hostSection(ctx: Context): string {
     'provider or model.',
     '',
     `- Default provider when neither the template, the task, nor the run names one: \`${defaults.defaultProvider}\`.`,
+    `- Default task owner for any node a run's \`owners\` map leaves out: \`${currentUserName()}\`.`,
     `- Parallel tasks: up to ${String(defaults.maxConcurrentTasks)}; per-attempt timeout: ${String(defaults.taskTimeoutMs)} ms; max attempts per task: ${String(defaults.maxTaskAttempts)}; retry backoff cap: ${String(defaults.maxRetryBackoffMs)} ms.`,
     `- Template references nest at most ${String(defaults.maxNestedDepth)} deep and expand to at most ${String(defaults.maxExpandedTasks)} tasks.`,
     `- Script checks are ${defaults.allowScriptChecks ? 'enabled' : 'disabled'}; a check node sends work back at most ${String(defaults.maxCheckReturns)} times automatically, runs up to ${String(defaults.maxParallelChecks)} checks at once, and each script check times out after ${String(defaults.maxCheckTimeoutMs)} ms.`,

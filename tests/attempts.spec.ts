@@ -25,6 +25,7 @@ import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import { SopService } from '../src/index.ts'
 import type { RunView, TaskDefinition } from '../src/types.ts'
+import { ownersFor } from './owners.ts'
 
 /** One scripted answer: text to publish, or an error to raise. */
 type Script = { text: string } | { error: string }
@@ -189,7 +190,7 @@ describe('a retried task', () => {
     const { ctx, root, service, settle, dispatches, dispose } = await mount(() => answers[Math.min(index++, answers.length - 1)]!)
     try {
       const template = await service.createTemplate({ name: 'flaky', tasks: single({ maxAttempts: 2, backoffMs: 0 }) })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.status).toBe('succeeded')
       expect(finished.tasks[0]).toMatchObject({ id: 'work', status: 'done', output: 'the answer', attempts: 2 })
@@ -210,7 +211,7 @@ describe('a retried task', () => {
     const { root, service, settle, dispose } = await mount(() => answers[Math.min(index++, answers.length - 1)]!)
     try {
       const template = await service.createTemplate({ name: 'flaky', tasks: single({ maxAttempts: 2, backoffMs: 0 }) })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       // The successful attempt settles the task, so the failure is history and
       // must not be reported as its current state.
@@ -225,7 +226,7 @@ describe('a retried task', () => {
     const { root, service, settle, dispatches, dispose } = await mount(() => ({ error: 'boom' }))
     try {
       const template = await service.createTemplate({ name: 'plain', tasks: single() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.status).toBe('failed')
       expect(finished.tasks[0]?.attempts).toBe(1)
@@ -239,7 +240,7 @@ describe('a retried task', () => {
     const { root, service, settle, dispatches, dispose } = await mount(() => ({ error: 'still broken' }))
     try {
       const template = await service.createTemplate({ name: 'doomed', tasks: single({ maxAttempts: 2, backoffMs: 0 }) })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.status).toBe('failed')
       expect(finished.tasks[0]).toMatchObject({ status: 'failed', attempts: 2 })
@@ -256,7 +257,7 @@ describe('a retried task', () => {
     try {
       // The template asks for five; the operator allowed two.
       const template = await service.createTemplate({ name: 'greedy', tasks: single({ maxAttempts: 5, backoffMs: 0 }) })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.status).toBe('failed')
       expect(service.getIndexedRun(started.runId)?.tasks[0]?.attempts).toBe(2)
@@ -276,7 +277,7 @@ describe('a retried task', () => {
           { id: 'second', do: 'second step', depends_on: ['first'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       const second = finished.tasks.find(task => task.id === 'second')
       expect(second).toMatchObject({ status: 'skipped' })
@@ -296,7 +297,7 @@ describe('a retried task', () => {
           { id: 'side-effect', do: 'write a file, say nothing' },
         ],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       const promised = finished.tasks.find(task => task.id === 'promised')
       const sideEffect = finished.tasks.find(task => task.id === 'side-effect')
@@ -325,7 +326,7 @@ describe('resuming a run', () => {
       request.includes('research the topic') ? { text: 'research notes' } : { error: 'draft backend died' })
     try {
       const template = await service.createTemplate({ name: 'resumable', tasks: chain })
-      const first = await service.startRun(root, { templateId: template.id })
+      const first = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const failed = await settle(first.runId)
       expect(failed.status).toBe('failed')
       expect(failed.tasks.find(task => task.id === 'research')).toMatchObject({ status: 'done', output: 'research notes' })
@@ -366,7 +367,7 @@ describe('resuming a run', () => {
           { id: 'draft', do: 'draft from the notes', depends_on: ['research'] },
         ],
       })
-      const first = await service.startRun(root, { templateId: template.id })
+      const first = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(first.runId)
       // The catalog clamps for display; the Session projection keeps it whole.
       const clamped = service.getIndexedRun(first.runId)?.tasks[0]?.output
@@ -384,7 +385,7 @@ describe('resuming a run', () => {
     const { root, service, settle, dispose } = await mount(() => ({ error: 'boom' }))
     try {
       const template = await service.createTemplate({ name: 'shrinking', tasks: chain })
-      const first = await service.startRun(root, { templateId: template.id })
+      const first = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(first.runId)
       // A new version that drops the failing node must not be resumed onto v1.
       await service.createTemplate({
@@ -406,7 +407,7 @@ describe('resuming a run', () => {
     const { root, service, settle, dispose } = await mount(() => ({ text: 'fine' }))
     try {
       const template = await service.createTemplate({ name: 'done', tasks: single() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(started.runId)
       await expect(service.resumeRun(root, { runId: started.runId })).rejects.toThrow(/finished every task/u)
     } finally {
@@ -421,7 +422,7 @@ describe('resuming a run', () => {
         name: 'parametrised',
         tasks: [{ id: 'work', do: 'work', retry: { maxAttempts: 1 } }],
       })
-      const started = await service.startRun(root, { templateId: template.id, params: { topic: 'cooling' } })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id), params: { topic: 'cooling' } })
       await settle(started.runId)
       await expect(service.resumeRun(root, { runId: started.runId, params: { topic: 'storage' } }))
         .rejects.toThrow(/different parameters/u)
@@ -448,7 +449,7 @@ describe('the catalog keeps a retried task\u2019s sessions findable', () => {
     const { root, service, settle, dispose } = await mount(() => answers[Math.min(index++, answers.length - 1)]!)
     try {
       const template = await service.createTemplate({ name: 'flaky', tasks: single({ maxAttempts: 2, backoffMs: 0 }) })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(started.runId)
       const row = service.getIndexedRun(started.runId)
       const task = row?.tasks[0]
@@ -472,7 +473,7 @@ describe('the catalog keeps a retried task\u2019s sessions findable', () => {
           { id: 'draft', do: 'draft from the notes', depends_on: ['research'] },
         ],
       })
-      const first = await service.startRun(root, { templateId: template.id })
+      const first = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(first.runId)
       // Simulate a run a dead process left behind. `repairLoadedRun` is what
       // startup does to such a row; the resume path has to survive reading it
@@ -517,7 +518,7 @@ describe('the failure kinds the executor reports', () => {
         name: 'terminal',
         tasks: [{ id: 'a', do: 'work', retry: { maxAttempts: 4, backoffMs: 0 } }],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       // The scripted error is a child stop, which this host *does* consider
       // retryable — so the budget is spent rather than the run stopping early.
@@ -536,7 +537,7 @@ describe('the LOOP envelope is the budget speaking, not the failure', () => {
     try {
       // No policy: one attempt, so there is no loop to report.
       const template = await service.createTemplate({ name: 'once', tasks: single() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.tasks[0]?.failure?.kind).toBe('HARD')
       expect(finished.tasks[0]?.failure?.retryable).toBe(true)
@@ -554,7 +555,7 @@ describe('the LOOP envelope is the budget speaking, not the failure', () => {
         name: 'silent',
         tasks: [{ id: 'a', do: 'produce it', output: 'the artifact', retry: { maxAttempts: 2, backoffMs: 0 } }],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const finished = await settle(started.runId)
       expect(finished.tasks[0]?.failure?.kind).toBe('LOOP')
       expect(finished.tasks[0]?.failure?.evidence).toMatchObject({ lastKind: 'SILENT' })
@@ -576,7 +577,7 @@ describe('the run records the retry policy it resolved', () => {
           { id: 'plain', do: 'works' },
         ],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(started.runId)
       const row = service.getIndexedRun(started.runId)
       // Only the task that asked for retries is recorded: an absent entry is how
@@ -593,7 +594,7 @@ describe('the run records the retry policy it resolved', () => {
     const { root, service, settle, dispose } = await mount(() => ({ text: 'ok' }))
     try {
       const template = await service.createTemplate({ name: 'plain', tasks: single() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(started.runId)
       expect(service.getIndexedRun(started.runId)?.retry).toBeUndefined()
     } finally {

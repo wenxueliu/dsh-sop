@@ -25,6 +25,7 @@ import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
+import { ownersFor } from './owners.ts'
 
 /** An adapter that answers every call with a fixed line, and records the request. */
 class EchoAdapter extends LlmAdapter {
@@ -188,11 +189,13 @@ describe('a sub-sop reference', () => {
           { id: 'publish', do: 'publish the article', depends_on: ['check'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: article.id })
+      const started = await service.startRun(root, { templateId: article.id, owners: ownersFor(service, article.id) })
       const finished = await waitForSettled(service, root, started.runId)
       expect(finished.status).toBe('succeeded')
       expect(finished.tasks.map(task => task.id)).toEqual(['draft', 'check.extract', 'check.verify', 'publish'])
       expect(finished.tasks.every(task => task.status === 'done')).toBe(true)
+      // Runtime owners use the same qualified ids the run records.
+      expect(finished.tasks.find(task => task.id === 'check.extract')?.owner).toBe('测试责任人')
       expect(finished.instances).toEqual([{
         path: 'check',
         templateId: check.id,
@@ -231,7 +234,7 @@ describe('a sub-sop reference', () => {
           { id: 'check', subSop: { templateId: check.id }, depends_on: ['draft'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: article.id })
+      const started = await service.startRun(root, { templateId: article.id, owners: ownersFor(service, article.id) })
       const waiting = await waitForGate(service, root, started.runId)
       expect(waiting.gates?.map(gate => gate.taskId)).toEqual(['check.sign-off'])
       await service.approveGate(root, { runId: started.runId, taskId: 'check.sign-off' })
@@ -259,7 +262,7 @@ describe('a sub-sop reference', () => {
           { id: 'check', subSop: { templateId: check.id }, depends_on: ['draft'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: article.id })
+      const started = await service.startRun(root, { templateId: article.id, owners: ownersFor(service, article.id) })
       await waitForGate(service, root, started.runId)
       await service.abortRun(root, started.runId)
       const resumed = await service.resumeRun(root, { runId: started.runId })
@@ -292,7 +295,7 @@ describe('a sub-sop reference', () => {
         tasks: [{ id: 'check', subSop: { templateId: check.id } }],
       })
       await service.archiveTemplate(check.id)
-      await expect(service.startRun(root, { templateId: article.id })).rejects.toMatchObject({
+      await expect(service.startRun(root, { templateId: article.id, owners: ownersFor(service, article.id) })).rejects.toMatchObject({
         code: 'SOP_REFERENCE_INVALID',
       })
     } finally {

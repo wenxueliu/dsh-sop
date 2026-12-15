@@ -24,6 +24,7 @@ import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import { SopService } from '../src/index.ts'
 import type { RunView } from '../src/types.ts'
+import { ownersFor } from './owners.ts'
 
 const OLD = 'The design assumes 32 concurrent runs, but the host allows only 8.'
 const NEW = 'The design assumes 8 concurrent runs, which is the host limit.'
@@ -274,7 +275,7 @@ describe('check nodes end to end', () => {
     const mounted = await mount('pass')
     try {
       const templateId = await createFixture(mounted.service)
-      const started = await mounted.service.startRun(mounted.root, { templateId })
+      const started = await mounted.service.startRun(mounted.root, { templateId, owners: ownersFor(mounted.service, templateId) })
       const view = await waitForRun(mounted.service, mounted.root, started.runId)
       expect(view.status).toBe('succeeded')
       expect(view.tasks.find(task => task.id === 'build')?.status).toBe('done')
@@ -292,7 +293,7 @@ describe('check nodes end to end', () => {
     const mounted = await mount('fail-once')
     try {
       const templateId = await createFixture(mounted.service)
-      const started = await mounted.service.startRun(mounted.root, { templateId })
+      const started = await mounted.service.startRun(mounted.root, { templateId, owners: ownersFor(mounted.service, templateId) })
       const view = await waitForRun(mounted.service, mounted.root, started.runId)
       expect(view.status).toBe('succeeded')
       expect(view.tasks.find(task => task.id === 'design')?.round).toBe(2)
@@ -319,7 +320,7 @@ describe('check nodes end to end', () => {
     const mounted = await mount('always-fail')
     try {
       const templateId = await createFixture(mounted.service)
-      const started = await mounted.service.startRun(mounted.root, { templateId })
+      const started = await mounted.service.startRun(mounted.root, { templateId, owners: ownersFor(mounted.service, templateId) })
       const waiting = await waitForRun(mounted.service, mounted.root, started.runId)
       expect(waiting.status).toBe('awaiting_human')
       const verify = waiting.tasks.find(task => task.id === 'verify')
@@ -338,7 +339,7 @@ describe('check nodes end to end', () => {
     const mounted = await mount('pass', { allowScriptChecks: true, shell })
     try {
       const templateId = await createScriptFixture(mounted.service)
-      const started = await mounted.service.startRun(mounted.root, { templateId })
+      const started = await mounted.service.startRun(mounted.root, { templateId, owners: ownersFor(mounted.service, templateId) })
       const view = await waitForRun(mounted.service, mounted.root, started.runId)
       expect(view.status).toBe('succeeded')
       expect(view.tasks.find(task => task.id === 'design')?.round).toBe(2)
@@ -362,7 +363,7 @@ describe('check nodes end to end', () => {
     const mounted = await mount('bad-json')
     try {
       const templateId = await createFixture(mounted.service)
-      const started = await mounted.service.startRun(mounted.root, { templateId })
+      const started = await mounted.service.startRun(mounted.root, { templateId, owners: ownersFor(mounted.service, templateId) })
       const view = await waitForRun(mounted.service, mounted.root, started.runId)
       expect(view.status).toBe('failed')
       expect(view.tasks.find(task => task.id === 'design')?.round ?? 1).toBe(1)

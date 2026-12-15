@@ -101,7 +101,7 @@ export const indexedTaskSchema = z.object({
   round: z.number().int().positive().optional(),
   /** Whether the template declared a human gate on this task; absent in rows written before v8. */
   human: z.boolean().optional(),
-  /** Who the template made accountable for this task; absent in rows written before v9. */
+  /** Who the run made accountable for this task; absent in rows written before v9. */
   owner: z.string().max(30).optional(),
   /** Instance path the task was spliced under; absent in rows written before v10. */
   instance: z.string().max(400).optional(),

@@ -27,6 +27,8 @@ import { apply as storageDomain } from '@deepseek-ai/dsh-storage-domain'
 import SubagentRuntime, { NO_START_CAPABILITIES } from '@deepseek-ai/dsh-subagent'
 import { SopService } from '../src/index.ts'
 import type { RunView, TaskDefinition } from '../src/types.ts'
+import { currentUserName } from '../src/owners.ts'
+import { ownersFor } from './owners.ts'
 
 /** An adapter that answers every call with a fixed line, and records the request. */
 class EchoAdapter extends LlmAdapter {
@@ -181,7 +183,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const waiting = await waitForGate(service, root, started.runId)
       expect(waiting.status).toBe('awaiting_human')
       expect(waiting.gates).toEqual([{
@@ -208,7 +210,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await service.approveGate(root, { runId: started.runId })
       const finished = await waitForSettled(service, root, started.runId)
@@ -224,7 +226,7 @@ describe('a human gate', () => {
     const { root, service, calls, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await service.reworkTask(root, {
         runId: started.runId,
@@ -253,7 +255,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await expect(service.reworkTask(root, {
         runId: started.runId,
@@ -271,7 +273,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await expect(service.reworkTask(root, { runId: started.runId, target: 'architecture', feedback: '   ' }))
         .rejects.toMatchObject({ code: 'SOP_GATE_TARGET_INVALID' })
@@ -289,7 +291,7 @@ describe('a human gate', () => {
         name: 'plain',
         tasks: [{ id: 'only', do: 'work only', output: 'x' }],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForSettled(service, root, started.runId)
       await expect(service.approveGate(root, { runId: started.runId }))
         .rejects.toMatchObject({ code: 'SOP_GATE_NOT_OPEN' })
@@ -302,7 +304,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await service.abortRun(root, started.runId)
       const closed = service.getRun(root, started.runId)
@@ -321,7 +323,7 @@ describe('a human gate', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       await service.reworkTask(root, {
         runId: started.runId,
@@ -356,7 +358,7 @@ describe('a run parked at a gate after a restart', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await waitForGate(service, root, started.runId)
       // Drop the live scheduler without settling the run, which is exactly the
       // state a process restart leaves: the log still holds the gate, and nothing
@@ -384,7 +386,7 @@ describe('a gate a card is already showing', () => {
     const { root, service, dispose } = await mount({ questions: true })
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const waiting = await waitForGate(service, root, started.runId)
       // The seam took the question and has not answered it, so the card is up.
       // Without the flag a `get` would look exactly like "nobody has been asked",
@@ -402,7 +404,7 @@ describe('a gate a card is already showing', () => {
     const { root, service, dispose } = await mount()
     try {
       const template = await service.createTemplate({ name: 'design-chain', tasks: designChain() })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       const waiting = await waitForGate(service, root, started.runId)
       expect(waiting.gates?.[0]?.presented).toBeUndefined()
     } finally {
@@ -411,18 +413,21 @@ describe('a gate a card is already showing', () => {
   }, 60_000)
 })
 
-describe('the owner a template declares', () => {
-  it('reaches the run view and the catalog, and stays out of the child prompt', async () => {
+describe('the owner a run assigns', () => {
+  it('records who is accountable for each task and keeps it out of the child prompt', async () => {
     const { root, service, calls, dispose } = await mount()
     try {
       const template = await service.createTemplate({
         name: 'owned',
         tasks: [
-          { id: 'design', do: 'write design', owner: '张三 / 架构组' },
-          { id: 'build', do: 'build it', depends_on: ['design'], owner: '李四' },
+          { id: 'design', do: 'write design' },
+          { id: 'build', do: 'build it', depends_on: ['design'] },
         ],
       })
-      const started = await service.startRun(root, { templateId: template.id })
+      const started = await service.startRun(root, {
+        templateId: template.id,
+        owners: { design: '张三 / 架构组', build: '李四' },
+      })
       await waitForSettled(service, root, started.runId)
       const view = service.getRun(root, started.runId)
       expect(view.tasks.find(task => task.id === 'design')?.owner).toBe('张三 / 架构组')
@@ -440,38 +445,82 @@ describe('the owner a template declares', () => {
     }
   }, 60_000)
 
-  it('refuses an owner longer than thirty characters instead of truncating it', async () => {
-    const { service, dispose } = await mount()
+  it('defaults tasks left out of the owners map to the current user', async () => {
+    const { root, service, dispose } = await mount()
     try {
-      await expect(service.createTemplate({
-        name: 'too-long',
-        tasks: [{ id: 'a', do: 'x', owner: 'x'.repeat(31) }],
-      })).rejects.toBeDefined()
-      // Thirty exactly is fine: the cap is a limit, not a suggestion.
-      const allowed = await service.createTemplate({
-        name: 'at-the-cap',
-        tasks: [{ id: 'a', do: 'x', owner: 'x'.repeat(30) }],
+      const template = await service.createTemplate({
+        name: 'default-owner',
+        tasks: [
+          { id: 'design', do: 'write design' },
+          { id: 'build', do: 'build it', depends_on: ['design'] },
+        ],
       })
-      expect(allowed.currentVersion).toBe(1)
+      const unassigned = await service.startRun(root, { templateId: template.id })
+      const unassignedView = await waitForSettled(service, root, unassigned.runId)
+      expect(unassignedView.tasks.every(task => task.owner === currentUserName())).toBe(true)
+      const partial = await service.startRun(root, {
+        templateId: template.id,
+        owners: { design: '甲' },
+      })
+      const partialView = await waitForSettled(service, root, partial.runId)
+      expect(partialView.tasks.find(task => task.id === 'design')?.owner).toBe('甲')
+      expect(partialView.tasks.find(task => task.id === 'build')?.owner).toBe(currentUserName())
+      const before = service.listRuns(root).length
+      const unknown = await service.startRun(root, {
+        templateId: template.id,
+        owners: { design: '甲', build: '乙', extra: '丙' },
+      }).catch((cause: unknown) => cause) as { code?: string; violations?: string[] }
+      expect(unknown.code).toBe('SOP_OWNER_INVALID')
+      expect(unknown.violations).toEqual(['owners["extra"]: no task with this id in this run'])
+      expect(service.listRuns(root)).toHaveLength(before)
     } finally {
       await dispose()
     }
   }, 60_000)
 
-  it('follows a task that omits the owner in the template', async () => {
+  it('refuses a blank or over-long owner instead of storing it', async () => {
     const { root, service, dispose } = await mount()
     try {
-      const template = await service.createTemplate({
-        name: 'mixed',
-        tasks: [
-          { id: 'a', do: 'work a', owner: '甲' },
-          { id: 'b', do: 'work b', depends_on: ['a'] },
-        ],
+      const template = await service.createTemplate({ name: 'bad-owner', tasks: [{ id: 'a', do: 'work a' }] })
+      const blank = await service.startRun(root, { templateId: template.id, owners: { a: '   ' } })
+        .catch((cause: unknown) => cause) as { code?: string; violations?: string[] }
+      expect(blank.code).toBe('SOP_OWNER_INVALID')
+      expect(blank.violations).toEqual(['owners["a"]: owner cannot be blank'])
+      const tooLong = await service.startRun(root, { templateId: template.id, owners: { a: 'x'.repeat(31) } })
+        .catch((cause: unknown) => cause) as { code?: string; violations?: string[] }
+      expect(tooLong.code).toBe('SOP_OWNER_INVALID')
+      expect(tooLong.violations).toEqual(['owners["a"]: owner must be at most 30 characters'])
+      // Thirty exactly is fine: the cap is a limit, not a suggestion.
+      const allowed = await service.startRun(root, { templateId: template.id, owners: { a: 'x'.repeat(30) } })
+      expect(allowed.runId).toBeTypeOf('string')
+    } finally {
+      await dispose()
+    }
+  }, 60_000)
+
+  it('carries owners into a resume, unless a replacement map is given', async () => {
+    const { root, service, dispose } = await mount()
+    try {
+      const template = await service.createTemplate({ name: 'resume-owners', tasks: designChain() })
+      const started = await service.startRun(root, {
+        templateId: template.id,
+        owners: { architecture: '甲', 'design-review': '乙', 'implementation-design': '丙', implementation: '丁' },
       })
-      const started = await service.startRun(root, { templateId: template.id })
-      await waitForSettled(service, root, started.runId)
-      // Absent stays absent: an unowned node must not inherit its dependency's owner.
-      expect(service.getRun(root, started.runId).tasks.find(task => task.id === 'b')?.owner).toBeUndefined()
+      await waitForGate(service, root, started.runId)
+      await service.abortRun(root, started.runId)
+      const resumed = await service.resumeRun(root, { runId: started.runId })
+      expect(resumed.tasks.find(task => task.id === 'architecture')?.owner).toBe('甲')
+      expect(resumed.tasks.find(task => task.id === 'implementation')?.owner).toBe('丁')
+      await service.abortRun(root, resumed.runId)
+      // A supplied map replaces the assignment; tasks it omits take the current
+      // user rather than keeping the predecessor's owner.
+      const replaced = await service.resumeRun(root, {
+        runId: started.runId,
+        owners: { architecture: '新甲' },
+      })
+      expect(replaced.tasks.find(task => task.id === 'architecture')?.owner).toBe('新甲')
+      expect(replaced.tasks.find(task => task.id === 'implementation')?.owner).toBe(currentUserName())
+      await service.abortRun(root, replaced.runId)
     } finally {
       await dispose()
     }

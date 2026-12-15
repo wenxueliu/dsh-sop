@@ -1147,26 +1147,21 @@ describe('the retry policy a run actually applied', () => {
   })
 })
 
-describe('the owner on a template', () => {
-  /** A one-version template whose second node declares an owner. */
-  const owned: TemplateSummaryView[] = [{
+describe('ownership stays off the template surface', () => {
+  const unowned: TemplateSummaryView[] = [{
     id: 'tpl-own',
     name: 'owned-sop',
     currentVersion: 1,
     versions: [{
       version: 1,
-      tasks: [
-        { id: 'design', do: 'Write the design', dependsOn: [], owner: '张三 / 架构组' },
-        { id: 'build', do: 'Build it', dependsOn: ['design'] },
-      ],
+      tasks: [{ id: 'design', do: 'Write the design', dependsOn: [] }],
     }],
   }]
 
-  it('draws the accountable person on the node, and nothing for an unowned one', async () => {
-    // The graph lives on the detail view, which is where a template is read.
-    catalog.fetchTemplates.mockResolvedValue(owned)
+  it('draws no owner on a template node, table, or configuration document', async () => {
+    catalog.fetchTemplates.mockResolvedValue(unowned)
     catalog.fetchTemplateDetail.mockResolvedValue({
-      template: owned[0],
+      template: unowned[0],
       runs: [],
       defaults: { defaultProvider: 'spawn', maxTaskAttempts: 5, maxRetryBackoffMs: 30_000 },
     })
@@ -1177,56 +1172,15 @@ describe('the owner on a template', () => {
       (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
       await Promise.resolve()
     })
-    const labels = [...container.querySelectorAll('.dsh-sop-dagOwner')].map(node => node.textContent ?? '')
-    // One node declares an owner; the other must not draw an empty label, which
-    // would read as "the owner line failed to load" rather than "nobody is named".
-    expect(labels).toHaveLength(1)
-    expect(labels[0]).toContain('张三 / 架构组')
-  })
-
-  it('carries the owner into the copyable configuration document', () => {
-    // The document is what `sop_template` accepts, so an author can copy a
-    // template, change one node, and keep every owner. Asserted on the builder
-    // rather than through a click: the button lookup could silently miss.
-    const template = owned[0] as TemplateSummaryView
-    const document = configDocument(template, template.versions[0]) as { tasks: { owner?: string }[] }
-    expect(document.tasks[0]?.owner).toBe('张三 / 架构组')
-    expect(document.tasks[1]?.owner).toBeUndefined()
-  })
-})
-
-describe('the owner column in the template task table', () => {
-  const owned: TemplateSummaryView = {
-    id: 'tpl-tbl',
-    name: 'owned-table',
-    currentVersion: 1,
-    versions: [{
-      version: 1,
-      tasks: [
-        { id: 'design', do: 'Write the design', dependsOn: [], owner: '张三' },
-        { id: 'build', do: 'Build it', dependsOn: ['design'] },
-      ],
-    }],
-  }
-
-  it('names each owner and states the absence rather than leaving a blank cell', async () => {
-    catalog.fetchTemplates.mockResolvedValue([owned])
-    catalog.fetchTemplateDetail.mockResolvedValue({
-      template: owned,
-      runs: [],
-      defaults: { defaultProvider: 'spawn', maxTaskAttempts: 5, maxRetryBackoffMs: 30_000 },
-    })
-    const container = await mount(
-      <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
-    )
-    await act(async () => {
-      (container.querySelector('.dsh-sop-cardBody') as HTMLButtonElement).click()
-      await Promise.resolve()
-    })
-    const text = container.textContent ?? ''
-    expect(text).toContain('张三')
-    // An unowned node says so: a blank cell reads as a failed load.
-    expect(text).toContain(en['task.ownerUnset'])
+    // The template author does not yet know the owner, so no template surface
+    // draws one: the graph, the node table, and the copyable document all leave
+    // it to the run that will assign it.
+    expect(container.querySelectorAll('.dsh-sop-dagOwner')).toHaveLength(0)
+    const headings = [...container.querySelectorAll('th')].map(node => node.textContent ?? '')
+    expect(headings).not.toContain(en['task.owner'])
+    const template = unowned[0] as TemplateSummaryView
+    const document = configDocument(template, template.versions[0]) as { tasks: Record<string, unknown>[] }
+    expect(document.tasks[0]).not.toHaveProperty('owner')
   })
 })
 

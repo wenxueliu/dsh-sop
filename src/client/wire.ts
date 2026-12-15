@@ -96,7 +96,7 @@ export interface TaskView {
   returns?: number
   /** The latest result of each check the node declared, by declaration index. */
   verdicts?: VerdictView[]
-  /** Who is accountable for this task, as the template declared it. */
+  /** Who the run made accountable for this task when it started. */
   owner?: string
   /** Instance path the task was spliced under; absent for the root template's own tasks. */
   instance?: string
@@ -163,8 +163,6 @@ export interface TaskDefinitionView {
   checks?: CheckView[]
   /** Automatic returns a check node may make before a person must decide. */
   maxReturns?: number
-  /** Who is accountable for this node, as the author wrote it. */
-  owner?: string
 }
 
 /** One declared failure cause on a model check. */
@@ -282,7 +280,7 @@ export interface IndexedTaskView {
   returns?: number
   /** The latest result of each check the node declared, by declaration index. */
   verdicts?: VerdictView[]
-  /** Who is accountable for this task, as the template declared it. */
+  /** Who the run made accountable for this task when it started. */
   owner?: string
   /** Instance path the task was spliced under; absent for the root template's own tasks. */
   instance?: string
@@ -956,7 +954,6 @@ export function readTaskDefinition(value: unknown): TaskDefinitionView | undefin
   const agentPreset = text(value.agentPreset)
   const output = text(value.output)
   const retry = readRetryPolicy(value.retry)
-  const taskOwner = ownerText(value.owner)
   return {
     id,
     ...instruction === undefined ? {} : { do: instruction },
@@ -972,8 +969,6 @@ export function readTaskDefinition(value: unknown): TaskDefinitionView | undefin
     ...value.human === true ? { human: true } : {},
     ...checks === undefined ? {} : { checks },
     ...maxReturns === undefined ? {} : { maxReturns },
-    // Empty is absent: an owner left blank is not a person named "".
-    ...taskOwner === undefined ? {} : { owner: taskOwner },
   }
 }
 

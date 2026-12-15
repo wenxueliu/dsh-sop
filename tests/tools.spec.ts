@@ -44,8 +44,8 @@ let updates: { id: string; patch: { name?: string; description?: string } }[] = 
 /** Archive and unarchive calls, in order; unarchive is prefixed `undo:`. */
 let archived: string[] = []
 /** Runs the run tool started, and runs it resumed. */
-const started: { templateId: string; params?: unknown }[] = []
-const resumed: { runId: string; params?: unknown }[] = []
+const started: { templateId: string; params?: unknown; owners?: unknown }[] = []
+const resumed: { runId: string; params?: unknown; owners?: unknown }[] = []
 /** Gate decisions the run tool applied, in order. */
 const gates: { action: 'approve' | 'rework'; runId: string; taskId?: string; target?: string; feedback?: string }[] = []
 
@@ -101,11 +101,11 @@ function harness(): { tools: Map<string, RegisteredTool>; staged: string[]; clea
         creates.push(input)
         return { id: 'tpl-1', name: input.name, currentVersion: 1, versions: [] }
       },
-      startRun: async (_agent: unknown, request: { templateId: string; params?: unknown }) => {
+      startRun: async (_agent: unknown, request: { templateId: string; params?: unknown; owners?: unknown }) => {
         started.push(request)
         return { runId: 'run-new', status: 'running', tasks: [] }
       },
-      resumeRun: async (_agent: unknown, request: { runId: string; params?: unknown }) => {
+      resumeRun: async (_agent: unknown, request: { runId: string; params?: unknown; owners?: unknown }) => {
         resumed.push(request)
         return { runId: 'run-resumed', status: 'running', resumedFrom: request.runId, tasks: [] }
       },
@@ -499,27 +499,17 @@ describe('sop_run', () => {
     expect(authored.tasks[1]?.human).toBeUndefined()
   })
 
-  it('carries an authored owner into the created template, and never invents one', async () => {
+  it('hands the runtime owners to startRun, without baking them into a template', async () => {
     const { tools } = harness()
-    drafts.set('owned', { violations: [], warnings: [], markdown: '# Owned', target: { version: 1 } })
-    answer = { id: 'sop-template-review', selected: ['Create'] }
-    await templateTool(tools).execute({
-      action: 'create',
-      name: 'owned',
-      tasks: [
-        { id: 'design', do: 'Write the design', owner: '张三 / 架构组' },
-        { id: 'build', do: 'Build it', depends_on: ['design'] },
-      ],
+    await runTool(tools).execute({
+      action: 'start',
+      template_id: 'tpl-1',
+      owners: { research: '张三 / 架构组', draft: '李四' },
     }, exec)
-    // The last create is this test's: two tools are registered per harness, so an
-    // earlier one in the module-level array may still be there.
-    expect(creates.length).toBeGreaterThan(0)
-    const authored = creates.at(-1) as unknown as { tasks: { id: string; owner?: string }[] }
-    // The tool layer is the only bridge between the model's snake_case arguments
-    // and the domain type, so a field missing from the mapping is dropped
-    // silently — which is exactly how this one shipped un-mapped at first.
-    expect(authored.tasks[0]?.owner).toBe('张三 / 架构组')
-    expect(authored.tasks[1]?.owner).toBeUndefined()
+    expect(started).toEqual([{
+      templateId: 'tpl-1',
+      owners: { research: '张三 / 架构组', draft: '李四' },
+    }])
   })
 
   it('resumes with the parameters it was given', async () => {
@@ -530,6 +520,15 @@ describe('sop_run', () => {
     )
     expect(resumed).toEqual([{ runId: 'run-old', params: { topic: 'cooling' } }])
     expect(started).toHaveLength(0)
+  })
+
+  it('passes a replacement owners map on resume', async () => {
+    const { tools } = harness()
+    await runTool(tools).execute(
+      { action: 'resume', run_id: 'run-old', owners: { research: '甲', draft: '乙' } },
+      exec,
+    )
+    expect(resumed).toEqual([{ runId: 'run-old', owners: { research: '甲', draft: '乙' } }])
   })
 
   it('resumes without parameters, leaving the predecessor\u2019s in force', async () => {
