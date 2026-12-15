@@ -63,21 +63,15 @@ pnpm dsh plugin --profile <profile> add ../../services/dsh-sop
 
 这会记成 `link:` 依赖，profile 就地加载这份 checkout，重新构建后重启即生效、无需重装。代价是 `lib/` 必须在 profile 启动之前就存在：跳过 `prepare` 的 Git 安装，或者一份从没构建过的 checkout，留下的包是没有入口文件的，profile 会报找不到模块。
 
-### 从 dsh-pipeline 升级
+### 升级已有目录
 
-这个包以前叫 `dsh-pipeline`。GitHub 地址会重定向，但有三处绑定在名字上，各需要做一件事：
+存储单元以文件名为名，而插件当前的名字是 `dsh-sop`，所以更早的目录要复制一次才可见：
 
-1. **已安装的 profile。** Git 安装记录的是某次提交的 tarball 地址，所以要重新添加新地址，并在提示时重新批准构建脚本。`link:` 安装需要先把 checkout 目录改名，再重新添加依赖。
-2. **已存储的目录。** 存储单元的名字就是文件名，旧的单元在新名字下不可见。对着 `dsh web` 启动时使用的同一个存储根跑一次：
+```sh
+pnpm migrate-storage
+```
 
-   ```sh
-   pnpm migrate-storage          # = node scripts/migrate-storage.mjs
-   ```
-
-   它把 `dsh_pipeline_templates`/`dsh_pipeline_runs` 复制成 `dsh_sop_templates`/`dsh_sop_runs`，改写记录里的单元名，不删除源文件，目标已存在时跳过（可以反复执行）。如果 profile 把单元放在别处，加 `--dir <存储根>`。
-3. **工具名。** `pipeline_template` 和 `pipeline_run` 现在是 `sop_template` 和 `sop_run`；引用了旧工具名的提示词、技能或笔记要改成新名字。
-
-会话历史不需要处理：run 的进展当时记在 `plugin:dsh-pipeline/*` 下，`sop` projection 仍然会折叠这些记录，所以改名之前的会话照样显示它的 run。
+它把更早的单元复制到当前名字下，改写记录里的单元名，不删除源文件，目标已存在时跳过（可以重复执行）；profile 把单元放在别处时加 `--dir <存储根>`。更早记录的 run 仍然回放，因为 `sop` projection 在读取时折叠了旧的记录前缀。已安装的 profile 需要重新添加：Git 安装固定在某个提交的 tarball 及其构建许可上。
 
 ## 怎么用
 

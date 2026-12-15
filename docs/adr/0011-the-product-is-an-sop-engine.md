@@ -1,22 +1,26 @@
-# The product is an SOP engine; a template is still the stored object
+# Naming: SOP is the product, a template is the stored object
 
-The plugin was called `dsh-pipeline`, and the word was doing two jobs badly. On the product side it reads as CI/CD: a pipeline is a conveyor from A to B, while what this plugin schedules is a versioned **standard operating procedure** — steps with roles, checkpoints where a person decides, checks that judge artifacts, and rework that sends the work back to an earlier step. On the implementation side `pipeline` also named the stored object, which made "create a pipeline", "run a pipeline", and "a pipeline's version" sound like one record with three faces.
+This plugin schedules versioned standard operating procedures: steps with roles, checkpoints where a person decides, checks that judge artifacts, and rework that sends the work back to an earlier step. The product noun for one of those procedures is **SOP**, and it is the only word that says what the thing is *for* rather than how it is drawn.
 
-So the name moves to the layer it describes. The plugin, its package, its tools, its service, its projection, its storage units, and its UI copy are now **SOP**: `dsh-sop`, `sop_template`, `sop_run`, `ctx.sops`, the `sop` projection, the SOPs page. The **stored object stays a template** and one execution stays a **run**, because an SOP is what a template is *for*, not a second name for the row: a run executes an SOP version, and a task is a step of one. The naming rule is therefore positional, not interchangeable: `SOP` is the product noun, `template`/`run`/`task` are the entities.
+The words are positional, not interchangeable:
 
-The domain vocabulary in `CONTEXT.md` follows that rule. Nothing about scheduling, gates, retries, checks, or resume changes; this is a rename, not a redesign.
+- **SOP** names the procedure — "write the weekly digest", "review this batch of contracts". It is what a user asks for.
+- **Template** names the stored object: an identity, a name, a description, and an append-only list of versions. One template is one scenario's SOP.
+- **Run** names one execution of a template version, and **task** names one step of it.
+
+So an SOP *is* a template, a run *is not*, and no entity is renamed `sop` in code: a `template_id` still names a template, and a run still has tasks. What changes with this decision is the product layer — repository, package, tools, service, projection, page, copy — which now says SOP everywhere instead of describing itself as a conveyor.
 
 **Consequences**
 
-- Every name-bound surface moves together: repository and package name, the locale namespace and both bundle rows (`sop`, `sop-tools`), the model-facing tools, error codes (`SOP_*`), the HTTP prefix `/api/dsh-sop`, the wire names, and the two storage units (`dsh_sop_templates`, `dsh_sop_runs`).
-- Two surfaces cannot be renamed retroactively, so they are handled instead of renamed. **Session logs** are durable: the `sop` projection still folds the `plugin:dsh-pipeline/*` records a pre-rename Session wrote, otherwise its runs would vanish from the panel. **Storage documents** are files named after their unit, so `pnpm migrate-storage` copies the old units to the new names; it copies rather than moves, because a profile can still be booted from the old package until it is reinstalled.
-- An installed profile must be re-added: a Git install is pinned to one commit's tarball and its build allowlist, and a `link:` install to a directory that just changed name. `README.md` states this under *Upgrading from dsh-pipeline*.
-- The tool names are gone, not aliased. An alias would put two names for one action into every Session's prompt, and a stale prompt that says `pipeline_run` now fails loudly with an unknown tool instead of half-working under a second name.
-- The `sub_pipeline` field of a task reference becomes `sub_sop`, and its error code `SOP_SUBPIPELINE_INVALID` becomes `SOP_REFERENCE_INVALID`: `SOP_SUBSOP_INVALID` was the mechanical result and reads as a stutter, so the code names the thing it rejects (a bad template reference).
+- Every name-bound surface follows the product noun: the locale namespace and both bundle rows, the model-facing tools (`sop_template`, `sop_run`), the service (`ctx.sops`), the `sop` Session projection, the HTTP prefix, the wire names, the two storage units, the task-reference field, and the error codes (`SOP_*`).
+- Tools are renamed, not aliased. A second name for one action doubles the model-facing surface and lets a stale prompt half-work under the old name instead of failing loudly.
+- Three surfaces cannot follow a name change on their own and are handled instead of renamed: **session logs** replay through a compatibility read in the projection, **stored documents** are copied to the new unit names by `pnpm migrate-storage`, and **installed profiles** are re-added because an install is pinned to one commit's tarball and its build allowlist.
+- `SOP_REFERENCE_INVALID` (not `SOP_SUBSOP_INVALID`) names the rejected thing, a bad template reference, rather than repeating the abbreviation.
+- Documentation in both languages uses the same three words, so "the SOP", "the template", and "the run" never mean each other.
 
 **Considered options**
 
-- *Rename only the repository and the prose, keeping `pipeline` as an internal identifier*: cheapest, but the docs, the UI, and the tools would name the same thing three ways, which is the inconsistency this decision exists to remove.
-- *Keep `pipeline_*` tools as deprecated aliases for one release*: easier on users, but doubles the model-facing surface and delays the only migration that actually has to be forced (the tools).
-- *Rename the stored entity to SOP and call the plugin something else*: maximizes the mismatch — an SOP catalog that cannot say "SOP" without meaning a row, and a `template` field in every tool argument.
-- *Skip the storage migration and let the catalog start empty*: one script is cheaper than every user rediscovering that their templates are still on disk under the old name.
+- *Rename only the prose and keep the internal identifiers*: cheapest, but docs, UI, and tools would name the same thing three ways.
+- *Keep the old tool names as deprecated aliases for one release*: easier on users, but preserves exactly the ambiguity this decision removes.
+- *Rename the stored entity to SOP and give the plugin another name*: maximizes the mismatch — an SOP catalog that cannot say "SOP" without meaning a row.
+- *Skip the storage copy so the catalog starts empty*: one command is cheaper than every user rediscovering that their templates are still on disk under earlier unit names.

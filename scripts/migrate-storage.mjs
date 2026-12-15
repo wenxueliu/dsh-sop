@@ -2,9 +2,9 @@
 /**
  * Copy this plugin's storage units from their pre-rename names.
  *
- * The plugin was renamed from `dsh-pipeline` to `dsh-sop`, and a storage unit's
- * name is its file name, so the rename starts from an empty catalog unless the
- * old documents are moved. This script copies (never deletes) the two units:
+ * A storage unit's name is its file name, so a rename starts from an empty
+ * catalog unless the older documents are moved. This script copies (never
+ * deletes) the two units from their earlier names:
  *
  *   dsh_pipeline_templates.json → dsh_sop_templates.json
  *   dsh_pipeline_runs.json      → dsh_sop_runs.json

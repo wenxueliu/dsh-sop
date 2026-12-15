@@ -63,21 +63,15 @@ pnpm dsh plugin --profile <profile> add ../../services/dsh-sop
 
 That records a `link:` dependency, so the profile loads the checkout in place and picks up a rebuild on the next restart without reinstalling. The trade-off is that `lib/` must exist before the profile boots: a Git install that skips `prepare` — or a checkout you never built — leaves a package whose entry points are missing, and the profile reports a module-not-found for it.
 
-### Upgrading from dsh-pipeline
+### Upgrading an existing catalog
 
-The package was called `dsh-pipeline` before 0.2.0. The GitHub address still redirects, but three things are name-bound and need one action each:
+A storage unit is named after its file, and the plugin's current name is `dsh-sop`, so an earlier catalog stays invisible until it is copied once:
 
-1. **Installed profiles.** A Git install is recorded against the tarball of one commit, so add the new address again and re-approve its build script when asked. A `link:` install needs the checkout's directory renamed and the dependency re-added.
-2. **Stored catalog.** A storage unit's name is its file name, so the old units are invisible under the new names. Copy them once against the same root `dsh web` boots with:
+```sh
+pnpm migrate-storage
+```
 
-   ```sh
-   pnpm migrate-storage          # = node scripts/migrate-storage.mjs
-   ```
-
-   It copies `dsh_pipeline_templates`/`dsh_pipeline_runs` to `dsh_sop_templates`/`dsh_sop_runs`, rewrites the recorded unit name, never deletes the source, and skips a target that already exists (so it is safe to re-run). Pass `--dir <storage root>` if the profile keeps its units elsewhere.
-3. **Tool names.** `pipeline_template` and `pipeline_run` are now `sop_template` and `sop_run`; a prompt, skill, or note that names the old tools must name the new ones.
-
-Session history needs nothing: run progress was logged under `plugin:dsh-pipeline/*`, and the `sop` projection still folds those records, so a Session recorded before the rename keeps showing its runs.
+It copies the earlier units to the current names, rewrites the recorded unit name, never deletes the source, and skips a target that already exists (so it is safe to re-run); pass `--dir <storage root>` if the profile keeps its units elsewhere. Runs logged before the current name still replay, because the `sop` projection folds the earlier record prefix on read. An installed profile does need re-adding, since a Git install is pinned to one commit's tarball and its build allowlist.
 
 ## Using it
 

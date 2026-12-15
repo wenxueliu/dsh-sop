@@ -15,9 +15,9 @@ import type { GateView } from './types.ts'
 /** Record type prefix this plugin writes. */
 const RECORD_PREFIX = 'plugin:dsh-sop/'
 /**
- * Prefix the plugin wrote before it was renamed from dsh-pipeline. Session logs
- * are durable, so a Session from before the rename still replays its runs only
- * if these records fold too; nothing writes this prefix any more.
+ * Prefix the plugin wrote under its earlier name. Session logs are durable, so a
+ * Session recorded before the rename still replays its runs only if these
+ * records fold too; nothing writes this prefix any more.
  */
 const LEGACY_RECORD_PREFIX = 'plugin:dsh-pipeline/'
 

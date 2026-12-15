@@ -13,9 +13,9 @@
   "photos": [],
   "sections": "templates index, template sheet (plan/config/changes + node table + runs), instances table, run sheet (title block, plan, nodes, parameters), task sheet, session panel, preview sheet",
   "signature": "the run plan as a plotted sheet: every node carries its plan coordinate, its state rule and its word, drawn at true size so twelve nodes stay readable",
-  "entry": "the operator console of a DAG pipeline service",
+  "entry": "the operator console of a DAG SOP service",
   "fingerprint": "index-table / ruled-sheet / graph-first / mono-coordinates / zero-radius / host-palette",
-  "prompt": "an operator console for versioned DAG pipeline templates and their runs",
+  "prompt": "an operator console for versioned DAG SOP templates and their runs",
   "date": "2026-12-12"
  }
 ]
