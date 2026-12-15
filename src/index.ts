@@ -1,6 +1,6 @@
 /**
- * `ctx.sops`: the template catalog and the run scheduler. Templates live in a
- * storage domain; runs are bound to the Session that started them and are rebuilt
+ * `ctx.sops`: the template catalog and the run scheduler. Templates live in one
+ * YAML file each; runs are bound to the Session that started them and are rebuilt
  * from its log by the `sop` projection.
  * @module dsh-sop
  */
@@ -12,12 +12,14 @@ import { z as zod } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 // Registers the `ctx.subagents` Context member; imported for its declaration merge only.
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { canOpenNativePath, openNativeTextFile, revealNativePath } from '@deepseek-ai/dsh-native-command'
 import type { SubagentActivation } from '@deepseek-ai/dsh-subagent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { appendPluginRecord, SessionId } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import { existsSync } from 'node:fs'
 import { SopError } from './errors.ts'
 import { parseVerdict, renderCheckPrompt, validateVerdict } from './check.ts'
 import type { CheckHistoryEntry, CheckResult } from './check.ts'
@@ -39,8 +41,9 @@ import type { GateDecision, OpenGate, TaskAdoption, TaskOutcome, TaskSeed, TaskT
 import { DEFAULT_RUN_PAGE, foldCheckResult, foldTaskChange, repairLoadedRun, runsDomain } from './run-index.ts'
 import type { IndexedVerdict, RunIndexRecord } from './run-index.ts'
 import type { ExpansionSnapshot, TaskRetryRecord } from './records.ts'
-import { buildTemplateRecord, issueMessages, latestVersionAt, matchesFilter, taskDefinitionSchema, templateDefaultsSchema, templatesDomain, validateTemplate } from './templates.ts'
+import { buildTemplateRecord, issueMessages, latestVersionAt, matchesFilter, taskDefinitionSchema, templateDefaultsSchema, validateTemplate } from './templates.ts'
 import type { TemplateRecord } from './templates.ts'
+import { TemplateStore, resolveLegacyTemplatesFile, resolveTemplatesDir } from './template-files.ts'
 import { checkWarning, gateWarning, outputWarning, parallelWarning, renderDraftMarkdown } from './preview.ts'
 import type { DraftTarget, StagedPreview, TemplateDraft, TemplateInspection } from './preview.ts'
 import type {
@@ -112,9 +115,20 @@ export interface Config {
   maxParallelChecks: number
   /** Hard cap on a script check's own timeout, in milliseconds. */
   maxCheckTimeoutMs: number
+  /**
+   * Directory holding one YAML file per template. Omitted means
+   * `$DSH_HOME/sops` (the default is resolved at startup, not here).
+   */
+  templatesDir?: string
+  /**
+   * The old storage-domain JSON catalog imported once when no YAML file exists.
+   * Omitted means `$DSH_HOME/storages/dsh_sop_templates.json`.
+   */
+  legacyTemplatesFile?: string
 }
 
-/** The catalog as expansion reads it: archived rows included, versions immutable. */
+/** The catalog as expansion reads it. Archived templates stay readable because
+ * a run recorded before the archive still names one. */
 const templateLookup = (templates: { get(id: string): TemplateRecord | undefined }) =>
   (id: string): TemplateRecord | undefined => templates.get(id)
 
@@ -183,12 +197,23 @@ export class SopService extends Service {
     maxCheckReturns: z.number().default(3),
     maxParallelChecks: z.number().default(4),
     maxCheckTimeoutMs: z.number().default(600_000),
+    templatesDir: z.string().default(''),
+    legacyTemplatesFile: z.string().default(''),
   })
 
   private readonly resolved: Config
+  /** The YAML directory, resolved once at construction. */
+  private readonly templatesDir: string
+  /**
+   * The legacy JSON to import from, or undefined when a custom templates
+   * directory was configured without naming a legacy file. Keeping the default
+   * legacy path from being read alongside an unrelated directory avoids
+   * importing (and then hiding) the host's old catalog by accident.
+   */
+  private readonly legacyTemplatesFile: string | undefined
   /** The operator's ceiling on every template's retry policy. */
   private readonly retryCeiling: RetryCeiling
-  private domain!: Domain<typeof templatesDomain>
+  private templates!: TemplateStore
   private runs!: Domain<typeof runsDomain>
   private projection!: ProjectionHandle<SopState>
   private readonly live = new Map<string, { session: Session; dag: DagRun; completion: Promise<void> }>()
@@ -272,11 +297,22 @@ export class SopService extends Service {
       maxCheckTimeoutMs,
     }
     this.retryCeiling = { maxAttempts: maxTaskAttempts, maxBackoffMs: maxRetryBackoffMs }
+    this.templatesDir = resolveTemplatesDir(config.templatesDir)
+    const configuredLegacy = config.legacyTemplatesFile?.trim() ?? ''
+    const legacyPath = resolveLegacyTemplatesFile(config.legacyTemplatesFile)
+    const isDefaultTemplatesDir = this.templatesDir === resolveTemplatesDir()
+    this.legacyTemplatesFile = configuredLegacy !== '' || isDefaultTemplatesDir ? legacyPath : undefined
   }
 
   protected async [Service.init](): Promise<void> {
-    this.domain = await this.ctx.storageDomain.open(templatesDomain)
-    this.ctx.effect(() => () => this.domain.close(), 'dsh-sop.templates')
+    this.templates = new TemplateStore(this.templatesDir, this.legacyTemplatesFile)
+    const opened = await this.templates.init()
+    if (opened.migrated > 0) {
+      this.ctx.logger.info(
+        `dsh-sop: imported ${String(opened.migrated)} templates from ${this.legacyTemplatesFile ?? 'the legacy catalog'} into ${this.templatesDir}`,
+      )
+    }
+    for (const problem of opened.problems) this.ctx.logger.warn(`dsh-sop: template migration: ${problem}`)
     this.runs = await this.ctx.storageDomain.open(runsDomain)
     this.ctx.effect(() => () => this.runs.close(), 'dsh-sop.runs-index')
     this.projection = await this.ctx.sessionProjections.register(createProjection())
@@ -306,8 +342,15 @@ export class SopService extends Service {
     // A shape failure leaves nothing trustworthy to check the graph against.
     if (!shape.success) return { violations: issueMessages('template', shape.error.issues), warnings: [], markdown: '' }
     const parsed = shape.data
-    const table = this.domain.table('templates')
-    const existing = parsed.templateId === undefined ? undefined : table.get(parsed.templateId)
+    let existing: TemplateRecord | undefined
+    if (parsed.templateId !== undefined) {
+      try {
+        existing = this.templates.get(parsed.templateId)
+      } catch (error: unknown) {
+        if (!(error instanceof SopError)) throw error
+        return { violations: [...error.violations], warnings: [], markdown: '' }
+      }
+    }
     const target = targetOf(parsed.templateId, existing)
     const draft: TemplateDraft = {
       name: parsed.name,
@@ -374,7 +417,7 @@ export class SopService extends Service {
       versions: [...existing?.versions ?? [], version],
       currentVersion: versionNumber,
     }
-    const result = expandVersion(probe, version, templateLookup(this.domain.table('templates')), this.expansionLimits)
+    const result = expandVersion(probe, version, templateLookup(this.templates), this.expansionLimits)
     return result.ok ? [] : result.violations
   }
 
@@ -453,8 +496,7 @@ export class SopService extends Service {
       if (violations.length > 0) {
         throw new SopError(violations.join('; '), 'SOP_TEMPLATE_INVALID', { violations })
       }
-      const table = this.domain.table('templates')
-      const existing = parsed.data.templateId === undefined ? undefined : table.get(parsed.data.templateId)
+      const existing = parsed.data.templateId === undefined ? undefined : this.templates.get(parsed.data.templateId)
       if (parsed.data.templateId !== undefined && existing === undefined) {
         throw new SopError(`unknown sop template "${parsed.data.templateId}"`, 'SOP_TEMPLATE_NOT_FOUND')
       }
@@ -491,8 +533,8 @@ export class SopService extends Service {
         `tpl-${randomUUID().replaceAll('-', '').slice(0, 12)}`,
         Date.now(),
       )
-      await table.put(record.id, record)
-      return templateView(record)
+      await this.templates.put(record)
+      return templateView(record, this.templates.filePath(record.id))
     })
   }
 
@@ -502,9 +544,16 @@ export class SopService extends Service {
    */
   listTemplates(filter: TemplateFilter = {}): TemplateView[] {
     const views: (TemplateView & { updatedAt: number })[] = []
-    for (const [, record] of this.domain.table('templates').entries()) {
+    const entries = this.templates.entries()
+    for (const problem of entries.problems) {
+      this.ctx.logger.warn(`dsh-sop: cannot read template file ${problem.path}: ${problem.messages.join('; ')}`)
+    }
+    for (const { record, path, mtimeMs } of entries.templates) {
       if (!matchesFilter(record, filter)) continue
-      views.push({ ...templateView(record), updatedAt: record.updatedAt ?? latestVersionAt(record) })
+      // A hand edit changes the file's mtime without rewriting its metadata;
+      // recency follows the newest of the recorded update, the newest version,
+      // and the file itself.
+      views.push({ ...templateView(record, path), updatedAt: Math.max(record.updatedAt ?? 0, latestVersionAt(record), mtimeMs) })
     }
     // Recency is the useful default order: a template just edited or appended is
     // the one the user is thinking about.
@@ -549,10 +598,11 @@ export class SopService extends Service {
    */
   async updateTemplate(id: string, patch: { name?: string | undefined; description?: string | undefined }): Promise<TemplateView> {
     return this.serialize(async () => {
-      const table = this.domain.table('templates')
-      const existing = table.get(id)
+      const existing = this.templates.get(id)
       if (existing === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
-      if (patch.name === undefined && patch.description === undefined) return templateView(existing)
+      if (patch.name === undefined && patch.description === undefined) {
+        return templateView(existing, this.templates.filePath(existing.id))
+      }
       const name = patch.name === undefined ? existing.name : patch.name.trim()
       if (name === '') throw new SopError('a template name cannot be blank', 'SOP_TEMPLATE_INVALID', { violations: ['name: a template name cannot be blank'] })
       const record: TemplateRecord = {
@@ -563,8 +613,8 @@ export class SopService extends Service {
           : { description: patch.description },
         updatedAt: Date.now(),
       }
-      await table.put(id, record)
-      return templateView(record)
+      await this.templates.put(record)
+      return templateView(record, this.templates.filePath(record.id))
     })
   }
 
@@ -577,12 +627,11 @@ export class SopService extends Service {
    */
   private setArchived(id: string, archived: boolean): Promise<TemplateView> {
     return this.serialize(async () => {
-      const table = this.domain.table('templates')
-      const existing = table.get(id)
+      const existing = this.templates.get(id)
       if (existing === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
       const record: TemplateRecord = { ...existing, archived, updatedAt: Date.now() }
-      await table.put(id, record)
-      return templateView(record)
+      await this.templates.put(record)
+      return templateView(record, this.templates.filePath(record.id))
     })
   }
 
@@ -592,9 +641,9 @@ export class SopService extends Service {
    * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` when the id is unknown.
    */
   getTemplate(id: string): TemplateView {
-    const record = this.domain.table('templates').get(id)
+    const record = this.templates.get(id)
     if (record === undefined) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
-    return templateView(record)
+    return templateView(record, this.templates.filePath(id))
   }
 
   /**
@@ -669,7 +718,7 @@ export class SopService extends Service {
     // actual input, and the adopted outputs belong to it.
     let graphTasks: readonly TaskDefinition[] = version.tasks
     if (predecessor.expansion !== undefined) {
-      const rehydrated = rehydrateExpansion(predecessor.expansion, templateLookup(this.domain.table('templates')))
+      const rehydrated = rehydrateExpansion(predecessor.expansion, templateLookup(this.templates))
       if (!rehydrated.ok) {
         throw new SopError(
           `run ${request.runId} cannot be resumed: ${rehydrated.violations[0] ?? 'its expanded graph is no longer rebuildable'}`,
@@ -738,7 +787,7 @@ export class SopService extends Service {
    * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` or `SOP_TEMPLATE_ARCHIVED`.
    */
   private requireRunnableTemplate(templateId: string): TemplateRecord {
-    const record = this.domain.table('templates').get(templateId)
+    const record = this.templates.get(templateId)
     if (record === undefined) throw new SopError(`unknown sop template "${templateId}"`, 'SOP_TEMPLATE_NOT_FOUND')
     // An archived template is retired from the working set; starting it is
     // exactly what archiving promises not to happen until it is restored.
@@ -766,10 +815,9 @@ export class SopService extends Service {
     // The run executes one flat graph. A fresh run expands its template here; a
     // resume or re-entry rebuilds the exact graph the run already recorded,
     // instead of asking today's catalog what the composition should be.
-    const tables = this.domain.table('templates')
     const expanded = plan.expansion === undefined
-      ? expandVersion(record, version, templateLookup(tables), this.expansionLimits)
-      : rehydrateExpansion(plan.expansion, templateLookup(tables))
+      ? expandVersion(record, version, templateLookup(this.templates), this.expansionLimits)
+      : rehydrateExpansion(plan.expansion, templateLookup(this.templates))
     if (!expanded.ok) {
       throw new SopError(
         `template "${record.id}" cannot be expanded: ${expanded.violations[0] ?? 'invalid composition'}`,
@@ -1194,7 +1242,13 @@ export class SopService extends Service {
     const run = this.projection.stateOf(session).runs.find(item => item.runId === runId)
     if (run === undefined || run.status !== 'running') return undefined
     if (!run.tasks.some(task => task.status === 'awaiting_human')) return undefined
-    const record = this.domain.table('templates').get(run.templateId)
+    let record: TemplateRecord | undefined
+    try {
+      record = this.templates.get(run.templateId)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`dsh-sop: run ${runId} waits at a gate but its template file cannot be read: ${renderError(error)}`)
+      return undefined
+    }
     const version = record?.versions.find(item => item.version === run.templateVersion)
     if (record === undefined || version === undefined) {
       this.ctx.logger.warn(`dsh-sop: run ${runId} waits at a gate but its template version is gone`)
@@ -1452,8 +1506,45 @@ export class SopService extends Service {
    * @returns the template, or `undefined` when the id is unknown.
    */
   findTemplate(id: string): TemplateView | undefined {
-    const record = this.domain.table('templates').get(id)
-    return record === undefined ? undefined : templateView(record)
+    const record = this.templates.get(id)
+    return record === undefined ? undefined : templateView(record, this.templates.filePath(id))
+  }
+
+  /**
+   * Whether this host can hand a template file to its native editor or file
+   * manager. A headless host answers false, and the page then only shows the path.
+   * @returns whether the native openers are usable here.
+   */
+  canOpenTemplateFile(): boolean {
+    return canOpenNativePath()
+  }
+
+  /**
+   * Open one template's YAML file in its default text editor, or reveal it in
+   * the file manager. The path always comes from the template id, never from
+   * the browser, so a caller cannot name an arbitrary file.
+   * @param id - template id.
+   * @param mode - `edit` opens the file; `reveal` shows it in the file manager.
+   * @throws {@link SopError} `SOP_TEMPLATE_NOT_FOUND` for an unknown id,
+   *   `SOP_FILE_OPEN_FAILED` when the host cannot open the path.
+   */
+  async openTemplateFile(id: string, mode: 'edit' | 'reveal' = 'edit'): Promise<void> {
+    const path = this.templates.filePath(id)
+    if (!existsSync(path)) throw new SopError(`unknown sop template "${id}"`, 'SOP_TEMPLATE_NOT_FOUND')
+    if (!canOpenNativePath()) {
+      throw new SopError('this host has no native file opener; copy the template file path instead', 'SOP_FILE_OPEN_FAILED')
+    }
+    try {
+      const signal = AbortSignal.timeout(5_000)
+      if (mode === 'reveal') await revealNativePath(path, signal)
+      else await openNativeTextFile(path, signal)
+    } catch (error: unknown) {
+      throw new SopError(
+        `could not open template file ${path}: ${renderError(error)}`,
+        'SOP_FILE_OPEN_FAILED',
+        { cause: error instanceof Error ? error : undefined },
+      )
+    }
   }
 
   /**
@@ -2063,11 +2154,17 @@ function targetOf(templateId: string | undefined, existing: TemplateRecord | und
   return { templateId, version: existing.currentVersion + 1, currentVersion: existing.currentVersion }
 }
 
-/** Project a stored template row onto the public view. */
-function templateView(record: TemplateRecord): TemplateView {
+/**
+ * Project a stored template row onto the public view.
+ * @param record - the stored template.
+ * @param file - absolute path of the YAML file that holds it.
+ * @returns the view the tools and browser read.
+ */
+function templateView(record: TemplateRecord, file: string): TemplateView {
   return {
     id: record.id,
     name: record.name,
+    file,
     ...record.description === undefined ? {} : { description: record.description },
     ...record.archived === true ? { archived: true } : {},
     currentVersion: record.currentVersion,

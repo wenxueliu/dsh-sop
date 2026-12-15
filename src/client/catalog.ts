@@ -1,9 +1,10 @@
 /**
- * Read-only HTTP client for the Host's SOP catalog.
+ * HTTP client for the Host's SOP catalog and template files.
  *
  * The page is a browser half with no Host services of its own, so everything it
  * shows arrives over two routes: the list endpoints (`/runs`, `/templates`) and
- * the detail endpoints (`/runs/{id}`, `/templates/{id}`).
+ * the detail endpoints (`/runs/{id}`, `/templates/{id}`). Opening or revealing a
+ * template's YAML file is the one POST; the Host derives the path from the id.
  * @module dsh-sop/client/catalog
  */
 
@@ -123,6 +124,25 @@ export async function fetchTemplateDetail(id: string, signal?: AbortSignal): Pro
   const detail = readTemplateDetail(await getJson(`templates/${encodeURIComponent(id)}`, signal))
   if (detail === undefined) throw new CatalogError(`template "${id}" could not be read`, 0)
   return detail
+}
+
+/**
+ * Ask the Host to open or reveal one template's YAML file.
+ * @param id - template id.
+ * @param mode - `edit` opens it in the default text editor; `reveal` shows it in the file manager.
+ * @throws {@link CatalogError} when the Host cannot open the file.
+ */
+export async function openTemplateFile(id: string, mode: 'edit' | 'reveal'): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(new URL(`${BASE}/templates/${encodeURIComponent(id)}/${mode === 'reveal' ? 'reveal' : 'open'}`, document.baseURI), {
+      method: 'POST',
+      headers: { accept: 'application/json' },
+    })
+  } catch (error: unknown) {
+    throw new CatalogError(error instanceof Error ? error.message : 'request failed', 0)
+  }
+  if (!response.ok) throw new CatalogError(await failureText(response), response.status)
 }
 
 /**

@@ -230,6 +230,8 @@ export interface TemplateSummaryView {
   id: string
   name: string
   description?: string
+  /** Absolute path of the template's YAML file, when the Host reports it. */
+  file?: string
   currentVersion: number
   versions: TemplateVersionView[]
   /** Whether the template is retired: it refuses new runs until unarchived. */
@@ -321,6 +323,8 @@ export interface TemplateDetailView {
     maxTaskAttempts: number
     /** The host's cap on a single backoff, in milliseconds. */
     maxRetryBackoffMs: number
+    /** Whether the host can hand the template file to its native editor. */
+    canOpenFile: boolean
   }
 }
 
@@ -1058,12 +1062,14 @@ export function readTemplate(value: unknown): TemplateSummaryView | undefined {
   }
   if (versions.length === 0) return undefined
   const description = text(value.description)
+  const file = text(value.file)
   return {
     id,
     name,
     currentVersion,
     versions,
     ...description === undefined ? {} : { description },
+    ...file === undefined ? {} : { file },
     ...value.archived === true ? { archived: true } : {},
   }
 }
@@ -1106,11 +1112,13 @@ export function readTemplateDetail(value: unknown): TemplateDetailView | undefin
     runs,
     // A Host that speaks an older payload cannot name its default; `spawn` is the
     // plugin's own documented default, so the view stays useful either way. The
-    // retry ceiling falls back to the plugin's schema defaults (5 attempts, 30s).
+    // retry ceiling falls back to the plugin's schema defaults (5 attempts, 30s),
+    // and a Host without the opener falls back to showing the path as text.
     defaults: {
       defaultProvider: defaultProvider ?? 'spawn',
       maxTaskAttempts: maxTaskAttempts ?? 5,
       maxRetryBackoffMs: maxRetryBackoffMs ?? 30_000,
+      canOpenFile: defaults['canOpenFile'] === true,
     },
   }
 }

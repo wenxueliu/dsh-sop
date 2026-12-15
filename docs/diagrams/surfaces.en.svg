@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="432" viewBox="0 0 900 432" role="img">
-  <title>Where a run lives, and where you watch it / The Session shows its own runs, the catalog shows all of them, and both are read-only.</title>
+  <title>Where a run lives, and where you watch it / The Session shows its own runs, the catalog shows all of them, and the catalog is read-only; a template YAML file opens in the system editor.</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M2 1.5L8 5L2 8.5" fill="none" stroke="#A9B2C8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
     <marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M2 1.5L8 5L2 8.5" fill="none" stroke="#4D6BFE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
   </defs>
   <rect x="0.75" y="0.75" width="898.5" height="430.5" rx="18" fill="#F5F6FC" stroke="#E3E7F0" stroke-width="1.5"/>
   <text x="30" y="44" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="17.5" font-weight="600" fill="#2F3746" text-anchor="start">Where a run lives, and where you watch it</text>
-  <text x="30" y="66" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="12" font-weight="400" fill="#6B7590" text-anchor="start">The Session shows its own runs, the catalog shows all of them, and both are read-only.</text>
+  <text x="30" y="66" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="12" font-weight="400" fill="#6B7590" text-anchor="start">The Session shows its own runs, the catalog shows all of them, and the catalog is read-only; a template YAML file opens in the system editor.</text>
   <rect x="24" y="96" width="412" height="252" rx="12" fill="#FFFFFF" stroke="#E3E7F0" stroke-width="1.2"/>
   <circle cx="48" cy="122" r="4" fill="#4D6BFE"/>
   <text x="60" y="126" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="14" font-weight="600" fill="#2F3746" text-anchor="start">Inside a Session: where a run is born</text>
@@ -41,9 +41,9 @@
   <text x="480" y="204" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="12" font-weight="400" fill="#6B7590" text-anchor="start">SOPs page · Instances</text>
   <text x="480" y="224" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="11" font-weight="400" fill="#A9B2C8" text-anchor="start">every run on this host, newest first</text>
   <rect x="480" y="238" width="364" height="44" rx="9" fill="#FAFBFE" stroke="#E3E7F0" stroke-width="1.2"/>
-  <text x="494" y="257" font-family='"JetBrains Mono","SFMono-Regular",ui-monospace,Consolas,monospace' font-size="10.5" font-weight="400" fill="#6B7590" text-anchor="start">GET /api/dsh-sop/…</text>
-  <text x="494" y="273" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="10" font-weight="400" fill="#A9B2C8" text-anchor="start">read-only · authenticated · no write route</text>
-  <text x="480" y="306" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="11" font-weight="400" fill="#6B7590" text-anchor="start">storage: dsh_sop_templates / runs</text>
+  <text x="494" y="257" font-family='"JetBrains Mono","SFMono-Regular",ui-monospace,Consolas,monospace' font-size="10.5" font-weight="400" fill="#6B7590" text-anchor="start">GET / POST /api/dsh-sop/…</text>
+  <text x="494" y="273" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="10" font-weight="400" fill="#A9B2C8" text-anchor="start">catalog reads · authenticated · template-file open POST</text>
+  <text x="480" y="306" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="11" font-weight="400" fill="#6B7590" text-anchor="start">templates: ~/.dsh/sops/*.yaml / runs: storage</text>
   <text x="480" y="326" font-family='"Noto Sans","DejaVu Sans","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif' font-size="11" font-weight="400" fill="#A9B2C8" text-anchor="start">The catalog is derived; run detail stays in the Session log.</text>
   <rect x="24" y="364" width="844" height="52" rx="10" fill="#FFFFFF" stroke="#E3E7F0" stroke-width="1.2"/>
   <rect x="24" y="364" width="4" height="52" rx="2" fill="#A9630A"/>

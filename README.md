@@ -75,9 +75,9 @@ It copies the earlier units to the current names, rewrites the recorded unit nam
 
 ## Using it
 
-**The UI is read-only.** There is no authoring form and no run button: creating a template and starting, polling, or aborting a run all happen by asking the agent in conversation, and it calls the two tools itself. The browser half is a **catalog view** — the SOPs page (templates, instances, and a Session index grouped by Workspace; templates and instances drawn as DAGs) plus the Session panel and header entry. See [Web UI](#web-ui).
+**The UI does not author or run.** There is no authoring form and no run button: creating a template and starting, polling, or aborting a run all happen by asking the agent in conversation, and it calls the two tools itself. The browser half is a **catalog view** — the SOPs page (templates, instances, and a Session index grouped by Workspace; templates and instances drawn as DAGs) plus the Session panel and header entry. The one file action it offers is handing a template's YAML file to the system editor or file manager, so a person can change the definition outside the GUI. See [Web UI](#web-ui).
 
-The one thing you do click is the **approval of a new template**: the agent cannot commit one on its own, so a create stops and waits for you on a review card. That card is the only writing control the browser offers, and it grants or refuses an action the agent proposed — it never authors one.
+Beyond opening a template file, the one thing you do click is the **approval of a new template**: the agent cannot commit one on its own, so a create stops and waits for you on a review card. That card is the only writing control the browser offers, and it grants or refuses an action the agent proposed — it never authors one.
 
 ### Thirty-second start
 
@@ -101,11 +101,13 @@ Three things then appear in the UI: a **`2/2` progress entry in the top-right of
 
 ### Where templates are saved
 
-Templates are not stored in a Session; they live in the **host-level** storage domain:
+Templates are not stored in a Session; they are **one YAML file per template on the host**:
 
 ```
-~/.dsh/storages/dsh_sop_templates.json
+~/.dsh/sops/<template-id>.yaml
 ```
+
+The file is the source of truth, not an export the plugin reloads into another store. The template page shows its absolute path, with buttons to copy the path, open it in the system's default editor, or reveal it in the file manager (a headless host only shows the path). Editing an existing version in that file changes it **in place and does not bump the version number**; use `sop_template` `create` when you want to append a new version.
 
 So:
 
@@ -113,6 +115,7 @@ So:
 - **A run's Sessions form one family.** A run of more than one task gets a container Session that parents every task, so it appears in the session tree as one expandable entry (`sop run-xxx · template vN`) with the tasks underneath. A single-task run skips the container: one child under the root already reads unambiguously.
 - **Runs belong to their Session, but the catalog is host-wide.** Only the owning Session's header and sidebar panel show a run's live progress through the projection, and `listRuns` never sees another Session's runs. The **SOPs page** lists runs from every Session, read from a derived host catalog, so you can find work started anywhere. To run the same template elsewhere, `start` it again from that Session.
 - To see what exists, ask the agent to list the templates; it calls `sop_template` with `action: "list"`.
+- **Hand edits skip the version bump.** Open the template's YAML file, change the current version's `tasks` or `defaults`, and save: the next catalog read picks it up while the version number and the other versions stay as they were. Append a version through `sop_template` when you want the old one preserved.
 - To change only the **name or description**, use `update` rather than `create`: it edits the metadata in place and keeps the id, so past runs stay linked to the same template. Renaming through `create` would add a version whose task graph never changed.
 - An append that omits `description` **keeps the existing one**; adding a version should never quietly edit the catalog entry.
 - **An unapproved draft is not stored anywhere durable.** It is staged per Session only while its review card is open, so a restart during the review means asking the agent to preview again.
@@ -211,7 +214,7 @@ There are two layers of configuration, and it is worth knowing which is which be
 
 ### Where an SOP's configuration lives
 
-**An SOP's own configuration is data, not a file on disk.** A template is a versioned task graph stored in the host's `dsh_sop_templates` storage domain; its version carries the task list plus a `defaults` block. You author it by asking the agent (`sop_template`), and you read it on the template page's **Config** tab. There is deliberately no directory of SOP YAML files: a file on disk would need its own loader, its own validation, its own reload story, and a second source of truth next to the versioned catalog the UI already shows.
+**An SOP's own configuration is a YAML file.** A template is a versioned task graph; each template lives in one YAML file, `$DSH_HOME/sops/<template-id>.yaml` by default (change the directory with `templatesDir`). The file uses the same field names the `sop_template` tool accepts (snake_case `tasks`, `defaults`, `checks`, …) plus version metadata (`version`, `created_at`, `current_version`). You can author it by asking the agent (`sop_template` appends versions) or edit the current version directly in the file, which does not bump the version number. The template page's **Config** tab shows the version as copyable YAML, and its header gives the file's absolute path with copy, edit, and reveal actions. When the YAML directory is empty at startup, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported once and renamed to `.migrated`. See [ADR 0012](docs/adr/0012-templates-are-yaml-files.md).
 
 **The plugin's own knobs** are the `sop` row in `cordis.yml`:
 
@@ -222,6 +225,8 @@ There are two layers of configuration, and it is worth knowing which is which be
 | `taskTimeoutMs` | `7_200_000` | Per-attempt wall-clock limit |
 | `maxTaskAttempts` | `5` | Ceiling on a template's `retry.max_attempts`; a template may ask for fewer, never more |
 | `maxRetryBackoffMs` | `30_000` | Ceiling on any single retry wait |
+| `templatesDir` | `$DSH_HOME/sops` | Directory holding one `<template-id>.yaml` per template |
+| `legacyTemplatesFile` | `$DSH_HOME/storages/dsh_sop_templates.json` | Old catalog imported once when no YAML template exists; read only for the default `templatesDir` unless this path is set explicitly |
 
 **A task's child composition** is a third thing, and DSH owns it: an Agent preset is a Cordis plugin row (`@deepseek-ai/dsh-agent-preset`), declared through a bundle patch and installed with `plugin_manager`. The preset registry scans no directory and accepts no preset path — a preset is a declaration in the profile, not a file. A task names one with `agentPreset`.
 
@@ -242,7 +247,7 @@ So the answer to "where do I configure this SOP" is usually **the template's `de
 
 Provider cascades through all four layers; the other knobs cascade through layers 2 and 3 only. A run cannot move every node onto one model, because a template that deliberately routes different nodes to different models would silently lose that routing.
 
-Every resolved field keeps its provenance, and the template page's **Config** tab shows it per node: the effective value plus which layer supplied it. That tab also shows the template version as the copyable JSON `sop_template` accepts.
+Every resolved field keeps its provenance, and the template page's **Config** tab shows it per node: the effective value plus which layer supplied it. That tab also shows the template version as copyable YAML in the shape `sop_template` accepts; the template header names the YAML file itself and can open or reveal it.
 
 A template may name a provider/model/preset combination the host cannot honour; that is checked when the draft is previewed and created (`SOP_PROVIDER_UNAVAILABLE`, `SOP_CAPABILITY_UNAVAILABLE`), and again before any task starts, because the registry can change in between. It cannot, however, know whether a *model id* is callable on the provider's wire API — that failure surfaces on the task, whose `error` now carries the provider's own message (for example "model X must be called via /provider/v1/messages").
 
@@ -395,7 +400,7 @@ The bundle registers one model-invocable skill named `sop` (`dsh-sop/skill`), th
 
 ## State
 
-Templates live in the `dsh_sop_templates` storage domain (`ctx.storageDomain`, format v9, reading v1–v8 rows), persisted as `$DSH_HOME/storages/dsh_sop_templates.json`, so they survive Sessions and are shared by every Session on the host. v3 added the lifecycle fields (`archived`, `updatedAt`), v4 the optional `retry` policy on tasks and defaults, and v9 moved ownership from the template to the run: a stored task that still carries the old `owner` is read and dropped, so older rows stay readable. Deleting that file clears every template — including archived ones, which is the one operation archiving cannot undo.
+Templates are one YAML file per template under the configured directory (`$DSH_HOME/sops` by default), so they survive Sessions and are shared by every Session on the host. A file carries every version with the same authored fields the tool accepts. Reads are uncached: a hand edit takes effect on the next catalog access, and changing an existing version in place does not bump its number. On first start with an empty YAML directory, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported and renamed `.migrated`. A malformed file is reported in the host log and omitted from the catalog until fixed. Deleting the YAML directory clears every template — including archived ones, which is the one operation archiving cannot undo.
 
 A run records its **resolved per-task configuration** in its own `plugin:dsh-sop/run` record, so the run stays reproducible from its own log even after the template gains a newer version with different routing. It records the **resolved retry policy** the same way: raising or removing a policy in a later version cannot rewrite what an earlier run actually did, and the run detail's Retry column reads that record rather than re-deriving it. A task that authored no policy has no entry, which is also how rows written before the policy existed read — both mean "tried once".
 
@@ -405,7 +410,7 @@ Runs are appended to the owning Session's log as `plugin:dsh-sop/run`, `/task`, 
 
 The package ships a browser half (`exports["./client"]`, declared through `dsh.client`), so `dsh web` picks it up with no change to the harness or the profile's patch. There are two surfaces: a **SOPs page** for the host-wide catalog, and **Session surfaces** for the runs of one conversation.
 
-![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run, and both are read-only](docs/diagrams/surfaces.en.svg)
+![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run, the catalog is read-only, and a template YAML file opens in the system editor](docs/diagrams/surfaces.en.svg)
 
 ### The SOPs page
 
@@ -416,11 +421,12 @@ A first-class main panel (sidebar icon, order 20, beside the host's own global p
 - a **version picker**, so any version ever committed can be inspected;
 - three views of that version: its **DAG** (see below), its **Config** tab, and a **Changes** tab diffing two versions;
 - a task table: id, dependencies, expected output, and any per-task provider or model;
-- every run of that template, with status, progress, start time, elapsed time, and a jump to the owning Session.
+- every run of that template, with status, progress, start time, elapsed time, and a jump to the owning Session;
+- the template's YAML file: its absolute path plus copy, edit, and reveal actions. Editing an existing version there changes it in place without bumping the version number.
 
 The **Config** tab is the answer to "what is this SOP actually configured to do, and where does each value come from":
 
-- the version as a **copyable JSON document** — the same shape `sop_template` accepts, so it can be edited and appended as a new version;
+- the version as a **copyable YAML document** — the same shape `sop_template` accepts, so it can be edited and appended as a new version;
 - an **effective per-node table**: for every node, each runtime field's resolved value and a tag naming the layer that supplied it (`plugin default`, `template`, `task`);
 - a **retry section**: each node's effective attempt budget and wait, the layer it came from, and the host's ceiling beside it, so a shortened policy is visible rather than surprising;
 - the **resolution order** spelled out, so the cascade is not folklore.
@@ -469,7 +475,7 @@ Session run state arrives through the `sop` Session projection, so no polling re
 
 ### Host routes
 
-One prefix carries every read route, registered on the Web carrier for the plugin's lifetime:
+One prefix carries every route, registered on the Web carrier for the plugin's lifetime:
 
 | Route | Body |
 |---|---|
@@ -478,8 +484,10 @@ One prefix carries every read route, registered on the Web carrier for the plugi
 | `GET /api/dsh-sop/runs[?limit=N]` | the run catalog, newest first |
 | `GET /api/dsh-sop/runs/{id}` | that run and, when it still exists, its template |
 | `GET /api/dsh-sop/preview/{sessionId}` | the draft that Session's open confirmation is showing, or `null` |
+| `POST /api/dsh-sop/templates/{id}/open` | hand that template's YAML file to the system's default text editor |
+| `POST /api/dsh-sop/templates/{id}/reveal` | reveal that YAML file in the file manager |
 
-Requests are authenticated exactly like every other `/api` route, and no route writes. Creating a template and starting, polling, or aborting a run stay on the agent tools, which carry the calling Agent the run belongs to — so no browser surface can start work in someone else's Session.
+Requests are authenticated exactly like every other `/api` route. No route edits template data: creating a template and starting, polling, or aborting a run stay on the agent tools, which carry the calling Agent the run belongs to — so no browser surface can start work in someone else's Session. The two POST routes only open the file selected by the template id; they accept no path from the browser and write nothing to the catalog.
 
 Task titles come from the first line of a task's `do` (capped at 120 code units) and task edges from its `depends_on`, both written before the first task runs, so a run draws its whole graph from the moment it starts. Rows recorded before edges were written appear as edgeless nodes.
 
@@ -497,10 +505,10 @@ dsh-sop is a port of harness_framework, but **only the scheduling core was porte
 | DAG dependency scheduling | ✅ Aggregator polling | ✅ in-memory DAG, event-driven |
 | Bounded concurrency | ✅ | ✅ `maxConcurrentTasks` |
 | Task execution unit | ✅ ACP process | ✅ child Session (spawn / ACP provider) |
-| Template persistence across Sessions | ✅ | ✅ storage domain |
+| Template persistence across Sessions | ✅ | ✅ YAML files |
 | **Template list with a DAG per template** | ✅ agent_dashboard | ✅ SOPs page → Templates, version picker, DAG |
 | **Instance list with a DAG per instance** | ✅ agent_dashboard | ✅ SOPs page → Instances, live-state DAG |
-| **Runs visible across Sessions** | ✅ WebAPI + dashboard | ✅ host catalog (`dsh_sop_runs`) + one read-only `/api/dsh-sop` prefix |
+| **Runs visible across Sessions** | ✅ WebAPI + dashboard | ✅ host catalog (`dsh_sop_runs`) + `/api/dsh-sop` (catalog reads and a template-file open POST) |
 | **Per-task output in the UI** | ✅ task drawer + session timeline | ✅ output disclosure in the run detail and the Session panel |
 | **Create / start / abort from the browser** | ✅ control API and dialogs | ⚠️ agent tools only; the browser *approves* a create on the review card, but cannot author, start, or abort |
 | **Authoring validation before commit** | ✅ schema + DAG checks | ✅ path-qualified, all-at-once `preview`, plus a provider-capability check the run would otherwise hit |
@@ -530,11 +538,11 @@ In one sentence: **a working DAG executor with the reliability core in place, no
 
 The SOPs page does not read Session logs. It reads a **derived host catalog**, written by the scheduler and served over HTTP, so it can list work started in any Session without opening one.
 
-Both stores live under `$DSH_HOME/storages/`:
+Plugin data lives in two places:
 
 ```
-~/.dsh/storages/dsh_sop_templates.json # templates and their versions
-~/.dsh/storages/dsh_sop_runs.json      # cross-Session run catalog, newest 400
+~/.dsh/sops/<template-id>.yaml     # one template: every version and its tasks
+~/.dsh/storages/dsh_sop_runs.json  # cross-Session run catalog, newest 400
 ```
 
 Nothing prunes it: a row is how its Sessions stay findable, so removing one is always an explicit act.
@@ -563,7 +571,7 @@ All three were found by measurement; keep them when changing this code:
 - Tasks execute as child Sessions of the calling agent's root, with `delivery: 'caller'`: no completion notification reaches the model, so progress is poll-only.
 - - An archived template is out of the working set: `sop_run` `start` and `sop_template` `create` both fail with `SOP_TEMPLATE_ARCHIVED` until it is unarchived. Runs recorded before the archive keep their history and stay readable.
 - A run that was still `running` when the process stopped reads back as `interrupted` from the tools. It never resumes on its own; `abort` — or, at startup, the catalog repair — closes it by recording the remaining tasks as skipped and the run as `aborted`, and those tasks carry a `CASCADE` envelope so a stopped run has the same failure vocabulary as a failed one. The Session panel reads the projection, which carries no liveness, so such a run keeps showing as running there until `abort` records the terminal state.
-- The catalog surfaces are **read-only**: they show runs and task output but have no abort control and no way to edit a task. The single exception is the review card's **Create** button, which approves a template the agent already drafted — it cannot compose one.
+- The catalog surfaces are **read-only**: they show runs and task output but have no abort control and no way to edit a task in the page. The exceptions are the review card's **Create** button, which approves a template the agent already drafted (it cannot compose one), and the template header's actions to open or reveal the YAML file, which hand the definition to an external editor — a manual edit there does not bump the version number.
 - A task's child Session is **not in the workspace sidebar**, by DSH's rule rather than this plugin's choice: every subagent Session carries `origin: 'subagent'`, and the workspace sidebar filters those out by origin. To read a node's full conversation, use the **Sessions** tab of the SOPs page (the child Sessions grouped by Workspace, opened in the main column), the child-session link on the task detail, or **Open beside the graph** on a task row in the right-sidebar panel — that one adds a second pane to the same right sidebar, so the run's graph stays in view. The main-column button switches the sidebar to whatever Session the child belongs to, so use the panel entry when you want to keep reading the graph.
 - Nodes on an external provider (`acp`, `codex`, `claude-code`) have **no local Session**: the task runs outside this host and records no child Session, so the link never appears on the task detail. That is not a missing record — that execution model has no conversation to open.
 - The review card is the user-questions composer's, not this plugin's: the plugin only adds the **View graph** entry beside it, which is hidden on reviews another domain raised.

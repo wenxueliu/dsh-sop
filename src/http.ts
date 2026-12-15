@@ -1,10 +1,13 @@
 /**
- * HTTP surface for the browser half of the SOPs page: one read-only
- * catalog under `/api/dsh-sop`.
+ * HTTP surface for the browser half of the SOPs page: one catalog under
+ * `/api/dsh-sop`, plus the two routes that hand a template's YAML file to the
+ * host's native editor or file manager.
  *
- * Everything here is read-only. Creating a template and starting, polling, or
+ * No route edits catalog data. Creating a template and starting, polling, or
  * aborting a run stay on the agent tools, which carry the calling Agent the run
  * belongs to — so no browser surface can start work in someone else's Session.
+ * The POST routes accept only a template id, never a path; the Host derives the
+ * file from that id.
  *
  * The whole plugin owns **one** path prefix. A single `webServer` prefix route
  * dispatches every shape below it, which keeps the plugin's claim on the shared
@@ -17,6 +20,7 @@ import type { Context } from '@deepseek-ai/cordis'
 // Registers the `ctx.webServer` Context member; imported for its declaration merge only.
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { SopService } from './index.ts'
+import { SopError } from './errors.ts'
 import type { StagedPreview } from './preview.ts'
 import { DEFAULT_RUN_PAGE } from './run-index.ts'
 import type { RunIndexRecord } from './run-index.ts'
@@ -53,6 +57,8 @@ export interface TemplateDetailPayload {
     maxTaskAttempts: number
     /** The host's cap on a single backoff, in milliseconds. */
     maxRetryBackoffMs: number
+    /** Whether the host can open the template's YAML file natively. */
+    canOpenFile: boolean
   }
 }
 
@@ -124,13 +130,25 @@ function segmentsBelow(pathname: string): string[] {
  * @returns the JSON answer, or a 404/405 when the path or method is not one of ours.
  */
 export async function handleCatalogRequest(sops: SopService, request: Request): Promise<Response> {
+  const url = new URL(request.url)
+  const [collection, id, action, ...extra] = segmentsBelow(url.pathname)
+  // A nested path is not a record address; refuse it rather than guessing.
+  if (extra.length > 0) return json({ error: 'not found' }, 404)
+  if (collection === 'templates' && id !== undefined && (action === 'open' || action === 'reveal')) {
+    if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405)
+    try {
+      await sops.openTemplateFile(id, action === 'reveal' ? 'reveal' : 'edit')
+      return json({ ok: true })
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      const status = error instanceof SopError && error.code === 'SOP_TEMPLATE_NOT_FOUND' ? 404 : 409
+      return json({ error: message }, status)
+    }
+  }
+  if (action !== undefined) return json({ error: 'not found' }, 404)
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return json({ error: 'method not allowed' }, 405)
   }
-  const url = new URL(request.url)
-  const [collection, id, ...extra] = segmentsBelow(url.pathname)
-  // A nested path is not a record address; refuse it rather than guessing.
-  if (extra.length > 0) return json({ error: 'not found' }, 404)
 
   if (collection === 'runs') {
     if (id === undefined) {
@@ -157,7 +175,14 @@ export async function handleCatalogRequest(sops: SopService, request: Request): 
         }),
       } satisfies TemplatesPayload)
     }
-    const template = sops.findTemplate(id)
+    const template = (() => {
+      try {
+        return sops.findTemplate(id)
+      } catch (error: unknown) {
+        return error instanceof Error ? error : new Error(String(error))
+      }
+    })()
+    if (template instanceof Error) return json({ error: template.message }, 409)
     if (template === undefined) return json({ error: `unknown sop template "${id}"` }, 404)
     return json({
       template,
@@ -168,6 +193,7 @@ export async function handleCatalogRequest(sops: SopService, request: Request): 
         defaultProvider: sops.runtimeDefaults().defaultProvider,
         maxTaskAttempts: sops.runtimeDefaults().maxTaskAttempts,
         maxRetryBackoffMs: sops.runtimeDefaults().maxRetryBackoffMs,
+        canOpenFile: sops.canOpenTemplateFile(),
       },
     } satisfies TemplateDetailPayload)
   }
@@ -183,7 +209,7 @@ export async function handleCatalogRequest(sops: SopService, request: Request): 
 }
 
 /**
- * Register the read-only catalog route for the lifetime of the calling fiber.
+ * Register the catalog and template-file routes for the lifetime of the calling fiber.
  * The route is optional: a profile without the Web carrier keeps the agent tools
  * and the Session-scoped panel.
  * @param ctx - plugin context.

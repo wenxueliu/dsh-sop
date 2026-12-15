@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTemplateRecord, issueMessage, latestVersionAt, matchesFilter, taskDefinitionSchema, templateRecordSchema, templatesDomain, validateTemplate } from '../src/templates.ts'
+import { buildTemplateRecord, issueMessage, latestVersionAt, matchesFilter, taskDefinitionSchema, templateRecordSchema, validateTemplate } from '../src/templates.ts'
 import type { CheckSpec, ModelCheckSpec, TaskDefinition } from '../src/types.ts'
 
 const task = (id: string, depends_on?: string[]): TaskDefinition => ({
@@ -100,10 +100,18 @@ describe('template schema generations', () => {
     expect(parsed.versions[0]?.tasks[0]?.model).toBeUndefined()
   })
 
-  it('declares v9 while still accepting v1 through v8 rows', () => {
-    // v9 moves the task owner to the run; every earlier row still reads.
-    expect(templatesDomain.version).toBe(9)
-    expect(templatesDomain.compatibleVersions).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  it('still reads the legacy row schema that predates the file catalog', () => {
+    // Older storage rows (through the v8 shape, before v9 moved the owner) still
+    // import: every added field stayed optional, so the same decoder reads them.
+    expect(templateRecordSchema.safeParse(v1Record).success).toBe(true)
+    expect(templateRecordSchema.safeParse({
+      ...v1Record,
+      versions: [{
+        version: 1,
+        createdAt: 1,
+        tasks: [{ id: 'a', do: 'work', agentPreset: 'coder', retry: { maxAttempts: 2 } }],
+      }],
+    }).success).toBe(true)
   })
 
   it('drops the owner a stored version still carries', () => {

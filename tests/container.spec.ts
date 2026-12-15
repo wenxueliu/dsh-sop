@@ -384,6 +384,8 @@ async function mountedFixture(): Promise<MountedFixture> {
     maxCheckReturns: 3,
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
+    templatesDir: join(directory, 'templates'),
+    legacyTemplatesFile: join(directory, 'legacy-templates.json'),
   })
   const service = ctx.sops
   return {

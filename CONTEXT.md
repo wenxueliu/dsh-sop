@@ -11,8 +11,10 @@ A durable, host-wide definition of a task graph: an identity, a name and descrip
 _Avoid_: workflow, job, flow, pipeline (when the stored object is meant)
 
 **Version**:
-One immutable snapshot of a template's tasks and defaults; every run pins exactly
-one as its root, plus one for each template it references.
+One snapshot of a template's tasks and defaults; every run pins exactly one as
+its root, plus one for each template it references. Tool authoring appends a new
+version; a person editing the template's YAML file changes an existing version
+in place without adding one.
 _Avoid_: revision, iteration
 
 **Template reference**:
@@ -208,6 +210,10 @@ _Avoid_: consent, confirmation
 **Update**:
 Changing a template's metadata in place while keeping its identity, so every past run stays linked.
 _Avoid_: rename, edit
+
+**Manual edit**:
+Changing a template's YAML file directly, outside the authoring tools. It changes the version it touches in place and does not append a new version.
+_Avoid_: patch, override
 
 ## Reading
 

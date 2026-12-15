@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ReactElement } from 'react'
+import { parse as parseYaml } from 'yaml'
 import { en } from '../src/client/locales.ts'
 import type { SopKey } from '../src/client/locales.ts'
 import type { IndexedRunView, TemplateSummaryView } from '../src/client/wire.ts'
@@ -40,6 +41,7 @@ const catalog = vi.hoisted(() => ({
   fetchTemplateDetail: vi.fn(),
   fetchRuns: vi.fn(),
   fetchRunDetail: vi.fn(),
+  openTemplateFile: vi.fn(),
 }))
 
 vi.mock('../src/client/catalog.ts', () => ({
@@ -48,6 +50,7 @@ vi.mock('../src/client/catalog.ts', () => ({
   fetchTemplateDetail: catalog.fetchTemplateDetail,
   fetchRuns: catalog.fetchRuns,
   fetchRunDetail: catalog.fetchRunDetail,
+  openTemplateFile: catalog.openTemplateFile,
 }))
 
 const { TemplatesView } = await import('../src/client/TemplatesView.tsx')
@@ -476,7 +479,7 @@ describe('template configuration view', () => {
     catalog.fetchTemplateDetail.mockResolvedValue({
       template,
       runs: [],
-      defaults: { defaultProvider, maxTaskAttempts: 5, maxRetryBackoffMs: 30_000 },
+      defaults: { defaultProvider, maxTaskAttempts: 5, maxRetryBackoffMs: 30_000, canOpenFile: true },
     })
     const container = await mount(
       <TemplatesView t={t} locale="en" openRun={() => undefined} openSession={() => undefined} />,
@@ -491,16 +494,76 @@ describe('template configuration view', () => {
     return container
   }
 
-  it('shows the authored JSON as a copyable document', async () => {
+  it('shows the authored YAML as a copyable document', async () => {
     const container = await openConfig(configured)
     const raw = container.querySelector('.dsh-sop-configRaw')?.textContent ?? ''
     // It is the shape sop_template accepts, so it round-trips as a version.
-    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const parsed = parseYaml(raw) as Record<string, unknown>
     expect(parsed.template_id).toBe('tpl-cfg')
     expect(parsed.defaults).toEqual({ provider: 'acp', model: 'shared-model' })
     const tasks = parsed.tasks as Array<Record<string, unknown>>
-    expect(tasks[1]).toMatchObject({ id: 'code', model: 'fast-model', agentPreset: 'coder' })
+    expect(tasks[1]).toMatchObject({ id: 'code', model: 'fast-model', agent_preset: 'coder' })
     expect(tasks[0]?.depends_on).toBeUndefined()
+  })
+
+  it('shows the YAML file path and opens or reveals it through the Host', async () => {
+    const withFile: TemplateSummaryView = { ...configured, file: '/home/test/.dsh/sops/tpl-cfg.yaml' }
+    const container = await openConfig(withFile)
+    expect(container.textContent).toContain('/home/test/.dsh/sops/tpl-cfg.yaml')
+    catalog.openTemplateFile.mockResolvedValue(undefined)
+    const button = (label: string) => [...container.querySelectorAll('.dsh-sop-fileActions button')]
+      .find(item => item.textContent === label) as HTMLButtonElement
+    await act(async () => {
+      button(en['templates.openFile']).click()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      button(en['templates.revealFile']).click()
+      await Promise.resolve()
+    })
+    expect(catalog.openTemplateFile).toHaveBeenCalledWith('tpl-cfg', 'edit')
+    expect(catalog.openTemplateFile).toHaveBeenCalledWith('tpl-cfg', 'reveal')
+  })
+
+  it('writes retries, checks, and runtime fields in the tool YAML shape', () => {
+    const template: TemplateSummaryView = {
+      id: 'tpl-checks',
+      name: 'checked',
+      currentVersion: 1,
+      versions: [{
+        version: 1,
+        defaults: { retry: { maxAttempts: 2 }, reasoningEffort: 'low' },
+        tasks: [
+          { id: 'plan', do: 'Plan it', dependsOn: [], retry: { maxAttempts: 3, backoffMs: 20 }, agentPreset: 'coder' },
+          {
+            id: 'verify',
+            dependsOn: ['plan'],
+            maxReturns: 2,
+            checks: [
+              {
+                kind: 'model',
+                rubric: 'judge the plan',
+                causes: [{ id: 'gap', when: 'the plan is missing', target: 'plan' }],
+                reasoningEffort: 'high',
+                maxTokens: 100,
+                agentPreset: 'judge-preset',
+              },
+              { kind: 'script', run: 'test -s plan.md', workdir: '/tmp', timeoutMs: 500, onFail: { target: 'plan', reason: 'redo' } },
+            ],
+          },
+        ],
+      }],
+    }
+    const document = configDocument(template, template.versions[0]) as {
+      defaults: Record<string, unknown>
+      tasks: Array<Record<string, unknown>>
+    }
+    expect(document.defaults).toEqual({ reasoning_effort: 'low', retry: { max_attempts: 2 } })
+    expect(document.tasks[0]).toMatchObject({ agent_preset: 'coder', retry: { max_attempts: 3, backoff_ms: 20 } })
+    expect(document.tasks[1]).toMatchObject({ max_returns: 2 })
+    const checks = document.tasks[1]?.checks as Array<Record<string, unknown>>
+    expect(checks[0]).toMatchObject({ reasoning_effort: 'high', max_tokens: 100, agent_preset: 'judge-preset' })
+    expect(checks[1]).toMatchObject({ timeout_ms: 500, on_fail: { target: 'plan', reason: 'redo' } })
   })
 
   it('resolves each node against defaults and names the layer', async () => {
@@ -544,7 +607,7 @@ describe('template configuration view', () => {
       versions: [{ version: 1, tasks: [{ id: 'solo', do: 'Do it', dependsOn: [] }] }],
     }
     const container = await openConfig(legacy)
-    const raw = JSON.parse(container.querySelector('.dsh-sop-configRaw')?.textContent ?? '{}') as Record<string, unknown>
+    const raw = parseYaml(container.querySelector('.dsh-sop-configRaw')?.textContent ?? '{}') as Record<string, unknown>
     expect(raw.defaults).toBeUndefined()
     const row = container.querySelector('.dsh-sop-config table tbody tr') as Element
     // Only the plugin default resolves; everything else stays unset.

@@ -1,11 +1,13 @@
 /**
- * Template catalog: one storage-domain row per template whose `versions` array only
- * grows, so a single `put` commits every version change.
+ * Template catalog schemas and graph validation.
+ *
+ * Templates are stored as YAML files (see `template-files.ts`); these schemas
+ * validate both an authored file and a legacy storage-domain row, whose older
+ * generations stay readable through the same optional fields.
  * @module dsh-sop/templates
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { TaskDefinition, TemplateFilter } from './types.ts'
 
 /**
@@ -141,22 +143,9 @@ export type TemplateRecord = z.infer<typeof templateRecordSchema>
 /** Stored template version. */
 export type TemplateVersion = z.infer<typeof templateVersionSchema>
 
-/** The template catalog domain. */
-export const templatesDomain = defineDomain({
-  name: 'dsh_sop_templates',
-  // 8: a task may declare check nodes. 9: ownership moved from the template to
-  // the run; the old field is accepted on read and dropped.
-  version: 9,
-  // v1 rows lack `defaults` and the new task fields; v1/v2 lack the lifecycle
-  // fields, v3 the retry policy, v4 the human gate, v5 the task owner, v6 the
-  // sub-SOP reference, v7 the check node. v9 moves the owner to the run; a
-  // stored task that still carries one is accepted and dropped on read, so
-  // older rows stay readable unchanged.
-  compatibleVersions: [1, 2, 3, 4, 5, 6, 7, 8],
-  tables: { templates: domainTable<string, TemplateRecord>(templateRecordSchema) },
-})
-
-/** How many violations one graph check reports before it stops piling on. */
+/**
+ * How many violations one graph check reports before it stops piling on.
+ */
 export const VIOLATION_LIMIT = 40
 
 /**

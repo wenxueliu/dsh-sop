@@ -10,6 +10,7 @@ const template: TemplateView = {
   id: 'tpl-1',
   name: 'tech-article',
   description: 'research, draft, review',
+  file: '/home/test/.dsh/sops/tpl-1.yaml',
   currentVersion: 2,
   versions: [
     { version: 1, tasks: [{ id: 'research', do: 'Research' }] },
@@ -57,6 +58,8 @@ function harness(overrides: Partial<SopService> = {}) {
       maxTaskAttempts: 5,
       maxRetryBackoffMs: 30_000,
     }),
+    canOpenTemplateFile: () => true,
+    openTemplateFile: () => Promise.resolve(),
     getStagedPreview: (sessionId: string) => (sessionId === 'session-1' ? staged : undefined),
     ...overrides,
   } as unknown as SopService
@@ -128,7 +131,7 @@ describe('handleCatalogRequest', () => {
         runs: [run],
         // The retry ceiling belongs to the host, not the template, so the config
         // view gets it from the detail answer rather than guessing it client-side.
-        defaults: { defaultProvider: 'spawn', maxTaskAttempts: 5, maxRetryBackoffMs: 30_000 },
+        defaults: { defaultProvider: 'spawn', maxTaskAttempts: 5, maxRetryBackoffMs: 30_000, canOpenFile: true },
       })
   })
 
@@ -194,6 +197,34 @@ describe('run detail carries the container', () => {
     const body = await handleCatalogRequest(harness().service, get(`${RUNS_ROUTE}/${run.runId}`))
       .then(response => response.json()) as { run: { containerSessionId?: string } }
     expect(body.run.containerSessionId).toBeUndefined()
+  })
+
+  it('opens and reveals a template file only on a POST', async () => {
+    const calls: { id: string; mode: string }[] = []
+    const { service: opened } = harness({
+      openTemplateFile: ((id: string, mode: string) => {
+        calls.push({ id, mode })
+        return Promise.resolve()
+      }) as never,
+    })
+    const open = await handleCatalogRequest(opened, get(`${TEMPLATES_ROUTE}/${template.id}/open`, 'POST'))
+    expect(open.status).toBe(200)
+    const reveal = await handleCatalogRequest(opened, get(`${TEMPLATES_ROUTE}/${template.id}/reveal`, 'POST'))
+    expect(reveal.status).toBe(200)
+    expect(calls).toEqual([
+      { id: template.id, mode: 'edit' },
+      { id: template.id, mode: 'reveal' },
+    ])
+    expect((await handleCatalogRequest(opened, get(`${TEMPLATES_ROUTE}/${template.id}/open`))).status).toBe(405)
+  })
+
+  it('reports a file opener failure as a conflict, not a crash', async () => {
+    const { service: failing } = harness({
+      openTemplateFile: (() => Promise.reject(new Error('no desktop'))) as never,
+    })
+    const response = await handleCatalogRequest(failing, get(`${TEMPLATES_ROUTE}/${template.id}/reveal`, 'POST'))
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'no desktop' })
   })
 })
 

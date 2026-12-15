@@ -3,7 +3,7 @@
  *
  * A SOP's configuration is data — a versioned task graph with runtime
  * defaults — so the page shows it the way an operator reads a config file: the
- * raw JSON (copyable, the same shape `sop_template` accepts) next to the
+ * raw YAML (copyable, the same shape `sop_template` accepts) next to the
  * effective per-node configuration after all layers resolve.
  *
  * The raw view is the authored source of truth; the resolved table answers the
@@ -12,6 +12,7 @@
  */
 
 import { useMemo, useState } from 'react'
+import { stringify as stringifyYaml } from 'yaml'
 import type { Translate } from './contract.ts'
 import { fill } from './locales.ts'
 import type { TemplateSummaryView, TemplateVersionView } from './wire.ts'
@@ -145,7 +146,10 @@ function collapse(field: Field, resolved: ResolvedField | undefined): Partial<Re
  */
 export function ConfigView({ t, template, version, defaultProvider, maxTaskAttempts, maxRetryBackoffMs }: ConfigViewProps) {
   const [copied, setCopied] = useState(false)
-  const raw = useMemo(() => JSON.stringify(configDocument(template, version), null, 2), [template, version])
+  const raw = useMemo(
+    () => stringifyYaml(configDocument(template, version), { lineWidth: 0 }),
+    [template, version],
+  )
   const nodes = version?.tasks.map(task => ({
     task,
     resolved: resolveNode(task, version.defaults, defaultProvider),
@@ -281,8 +285,10 @@ export function ConfigView({ t, template, version, defaultProvider, maxTaskAttem
  * Build the copyable configuration document for one template version.
  *
  * It is the same shape `sop_template` accepts, so an operator can take the
- * JSON, edit it, and append it as a new version — the view is a config file, not
- * a description of one.
+ * YAML, edit it, and append it as a new version — the view is a config file,
+ * not a description of one. The stored template itself is YAML too; the path
+ * in the template header opens that file, where editing the current version in
+ * place does not bump its number.
  * @param template - the template.
  * @param version - the selected version, or the current one.
  * @returns the document to show and copy.
@@ -292,7 +298,7 @@ export function configDocument(template: TemplateSummaryView, version: TemplateV
     template_id: template.id,
     name: template.name,
     ...template.description === undefined ? {} : { description: template.description },
-    ...version === undefined || version.defaults === undefined ? {} : { defaults: version.defaults },
+    ...version === undefined || version.defaults === undefined ? {} : { defaults: defaultsDocument(version.defaults) },
     tasks: (version?.tasks ?? []).map(task => ({
       id: task.id,
       ...task.do === undefined ? {} : { do: task.do },
@@ -305,13 +311,67 @@ export function configDocument(template: TemplateSummaryView, version: TemplateV
       ...task.dependsOn.length === 0 ? {} : { depends_on: task.dependsOn },
       ...task.agent === undefined ? {} : { agent: task.agent },
       ...task.model === undefined ? {} : { model: task.model },
-      ...task.reasoningEffort === undefined ? {} : { reasoningEffort: task.reasoningEffort },
-      ...task.maxTokens === undefined ? {} : { maxTokens: task.maxTokens },
-      ...task.agentPreset === undefined ? {} : { agentPreset: task.agentPreset },
+      ...task.reasoningEffort === undefined ? {} : { reasoning_effort: task.reasoningEffort },
+      ...task.maxTokens === undefined ? {} : { max_tokens: task.maxTokens },
+      ...task.agentPreset === undefined ? {} : { agent_preset: task.agentPreset },
       ...task.output === undefined ? {} : { output: task.output },
+      ...task.retry === undefined ? {} : { retry: retryDocument(task.retry) },
       // The document is what `sop_template` accepts, so it carries the gate
       // flag too: an author can copy a gated version and change one node.
       ...task.human === true ? { human: true } : {},
+      ...task.checks === undefined ? {} : { checks: task.checks.map(checkDocument) },
+      ...task.maxReturns === undefined ? {} : { max_returns: task.maxReturns },
     })),
+  }
+}
+
+/** Write one retry policy with the tool's field names. */
+function retryDocument(retry: NonNullable<TemplateVersionView['tasks'][number]['retry']>): unknown {
+  return {
+    ...retry.maxAttempts === undefined ? {} : { max_attempts: retry.maxAttempts },
+    ...retry.backoffMs === undefined ? {} : { backoff_ms: retry.backoffMs },
+    ...retry.maxBackoffMs === undefined ? {} : { max_backoff_ms: retry.maxBackoffMs },
+  }
+}
+
+/** Write a version's shared defaults with the tool's field names. */
+function defaultsDocument(defaults: NonNullable<TemplateVersionView['defaults']>): unknown {
+  return {
+    ...defaults.provider === undefined ? {} : { provider: defaults.provider },
+    ...defaults.model === undefined ? {} : { model: defaults.model },
+    ...defaults.reasoningEffort === undefined ? {} : { reasoning_effort: defaults.reasoningEffort },
+    ...defaults.maxTokens === undefined ? {} : { max_tokens: defaults.maxTokens },
+    ...defaults.agentPreset === undefined ? {} : { agent_preset: defaults.agentPreset },
+    ...defaults.retry === undefined ? {} : { retry: retryDocument(defaults.retry) },
+  }
+}
+
+/** Write one verifier with the tool's field names. */
+function checkDocument(check: NonNullable<TemplateVersionView['tasks'][number]['checks']>[number]): unknown {
+  if (check.kind === 'script') {
+    return {
+      kind: 'script',
+      run: check.run,
+      ...check.workdir === undefined ? {} : { workdir: check.workdir },
+      ...check.timeoutMs === undefined ? {} : { timeout_ms: check.timeoutMs },
+      on_fail: {
+        target: check.onFail.target,
+        ...check.onFail.reason === undefined ? {} : { reason: check.onFail.reason },
+      },
+    }
+  }
+  return {
+    kind: 'model',
+    rubric: check.rubric,
+    causes: check.causes.map(cause => ({
+      id: cause.id,
+      when: cause.when,
+      target: cause.target === undefined ? null : cause.target,
+    })),
+    ...check.agent === undefined ? {} : { agent: check.agent },
+    ...check.model === undefined ? {} : { model: check.model },
+    ...check.reasoningEffort === undefined ? {} : { reasoning_effort: check.reasoningEffort },
+    ...check.maxTokens === undefined ? {} : { max_tokens: check.maxTokens },
+    ...check.agentPreset === undefined ? {} : { agent_preset: check.agentPreset },
   }
 }

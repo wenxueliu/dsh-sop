@@ -202,6 +202,8 @@ async function mount(mode: Mode, options: MountOptions = {}): Promise<Mounted> {
     maxCheckReturns: 3,
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
+    templatesDir: join(directory, 'templates'),
+    legacyTemplatesFile: join(directory, 'legacy-templates.json'),
   })
   const service = ctx.sops
   // The adapter records every prompt, which is how a test inspects what a task or

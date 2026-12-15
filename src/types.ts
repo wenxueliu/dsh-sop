@@ -242,6 +242,8 @@ export type TemplateView = {
   id: string
   name: string
   description?: string | undefined
+  /** Absolute path of the YAML file that holds this template. */
+  file: string
   currentVersion: number
   versions: TemplateVersionView[]
   /** Whether the template is retired: it refuses new runs and can be unarchived. */

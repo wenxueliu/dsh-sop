@@ -7,10 +7,11 @@
  * The adapter is scriptable per call, so "fails once then succeeds" is a fact of
  * the fixture instead of a mock's guess.
  */
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
@@ -144,6 +145,8 @@ async function mount(
     maxCheckReturns: 3,
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
+    templatesDir: join(directory, 'templates'),
+    legacyTemplatesFile: join(directory, 'legacy-templates.json'),
   })
   const service = ctx.sops
   // A dispatch is one child Session; counting activations is the honest measure of
@@ -597,6 +600,40 @@ describe('the run records the retry policy it resolved', () => {
       const started = await service.startRun(root, { templateId: template.id, owners: ownersFor(service, template.id) })
       await settle(started.runId)
       expect(service.getIndexedRun(started.runId)?.retry).toBeUndefined()
+    } finally {
+      await dispose()
+    }
+  }, 60_000)
+})
+
+describe('the template YAML file', () => {
+  it('is reported in the view, and a hand edit changes the current version without bumping it', async () => {
+    const { service, dispose } = await mount(() => ({ text: 'ok' }))
+    try {
+      const created = await service.createTemplate({ name: 'editable', tasks: single() })
+      expect(created.file.endsWith(`${created.id}.yaml`)).toBe(true)
+      expect(service.getTemplate(created.id).file).toBe(created.file)
+
+      const document = parseYaml(await readFile(created.file, 'utf8')) as {
+        versions: Array<{ tasks: Array<{ do?: string }> }>
+      }
+      document.versions[0]!.tasks[0]!.do = 'edited by hand'
+      await writeFile(created.file, stringifyYaml(document), 'utf8')
+
+      const edited = service.getTemplate(created.id)
+      expect(edited.versions[0]?.tasks[0]?.do).toBe('edited by hand')
+      expect(edited.currentVersion).toBe(1)
+      expect(edited.versions).toHaveLength(1)
+
+      // Tool authoring still appends: the hand edit is an in-place override, not
+      // a replacement for version history.
+      const appended = await service.createTemplate({
+        templateId: created.id,
+        name: 'editable',
+        tasks: [{ id: 'work', do: 'v2 work' }],
+      })
+      expect(appended.currentVersion).toBe(2)
+      expect(appended.versions.map(version => version.version)).toEqual([1, 2])
     } finally {
       await dispose()
     }

@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { fetchTemplateDetail, fetchTemplates } from './catalog.ts'
+import { fetchTemplateDetail, fetchTemplates, openTemplateFile } from './catalog.ts'
 import type { Translate } from './contract.ts'
 import { ConfigView } from './ConfigView.tsx'
 import { DagGraph } from './DagGraph.tsx'
@@ -201,6 +201,8 @@ type DetailState =
     defaultProvider: string
     maxTaskAttempts: number
     maxRetryBackoffMs: number
+    /** Whether the Host can open the YAML file with a native application. */
+    canOpenFile: boolean
   }
 
 /**
@@ -214,6 +216,7 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
   const [version, setVersion] = useState<number | undefined>(undefined)
   const [view, setView] = useState<'graph' | 'config' | 'diff'>('graph')
   const [now, setNow] = useState(() => Date.now())
+  const [fileNote, setFileNote] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -227,6 +230,7 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
           defaultProvider: detail.defaults.defaultProvider,
           maxTaskAttempts: detail.defaults.maxTaskAttempts,
           maxRetryBackoffMs: detail.defaults.maxRetryBackoffMs,
+          canOpenFile: detail.defaults.canOpenFile,
         })
         setVersion(undefined)
       })
@@ -260,13 +264,30 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
     )
   }
 
-  const { template, runs, defaultProvider, maxTaskAttempts, maxRetryBackoffMs } = state
+  const { template, runs, defaultProvider, maxTaskAttempts, maxRetryBackoffMs, canOpenFile } = state
   const current = version ?? template.currentVersion
   const selectedVersion = template.versions.find(item => item.version === current)
     ?? template.versions[template.versions.length - 1]
   const graphTasks = templateGraph(selectedVersion)
   const agents = new Set<string>()
   for (const task of selectedVersion?.tasks ?? []) if (task.agent !== undefined) agents.add(task.agent)
+
+  const openFile = async (mode: 'edit' | 'reveal') => {
+    setFileNote(undefined)
+    try {
+      await openTemplateFile(template.id, mode)
+    } catch (error: unknown) {
+      setFileNote(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const copyPath = () => {
+    if (template.file === undefined) return
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
+    if (clipboard === undefined) return
+    void clipboard.writeText(template.file).then(() => {
+      setFileNote(t('templates.pathCopied'))
+    }).catch(() => undefined)
+  }
 
   return (
     <PageFrame
@@ -282,6 +303,32 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
           <dt>ID</dt>
           <dd className="dsh-sop-mono">{template.id}</dd>
         </div>
+        {template.file === undefined ? null : (
+          <div className="dsh-sop-fileFact">
+            <dt>{t('templates.file')}</dt>
+            <dd>
+              <span className="dsh-sop-mono dsh-sop-filePath">{template.file}</span>
+              <span className="dsh-sop-fileActions">
+                <button type="button" className="dsh-sop-refresh" onClick={copyPath}>
+                  {t('templates.copyPath')}
+                </button>
+                {canOpenFile
+                  ? (
+                    <>
+                      <button type="button" className="dsh-sop-refresh" onClick={() => { void openFile('edit') }}>
+                        {t('templates.openFile')}
+                      </button>
+                      <button type="button" className="dsh-sop-refresh" onClick={() => { void openFile('reveal') }}>
+                        {t('templates.revealFile')}
+                      </button>
+                    </>
+                  )
+                  : null}
+              </span>
+              {fileNote === undefined ? null : <span className="dsh-sop-fileNote" role="status">{fileNote}</span>}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t('templates.versions')}</dt>
           <dd>

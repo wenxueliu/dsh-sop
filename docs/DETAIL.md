@@ -1,6 +1,6 @@
 ![The SOPs page: a template's task graph beside the run graph of one of its instances, with the Session panel listing each task and its state](preview.svg)
 
-**SOPs** is a read-only browser over a host-wide catalog of versioned DAG templates and the runs started from them. These surfaces share one vocabulary:
+**SOPs** is a read-only browser over a host-wide catalog of versioned DAG templates and the runs started from them, except that a template's YAML file can be handed to the system editor for a manual edit. These surfaces share one vocabulary:
 
 - **The SOPs page** (sidebar icon, beside the host's own global panels) has a *Templates* tab, an *Instances* tab, and a *Sessions* tab. An archived template carries a muted **Archived** badge and is hidden unless the toolbar's **Show archived** toggle is on; the search box and that toggle are both Host filters, so the page asks the catalog instead of filtering a list it already holds. A template row opens that sheet: its title block, a version picker, the version drawn as a DAG, a task table (id, dependencies, expected output), and every run of it. The page scrolls inside the host's frame rather than past it, and on a phone its tables restack as rows of labelled fields instead of scrolling sideways. The Instances tab lists every run on this host with status, progress, start time, and elapsed time; opening one shows the run's DAG with each node's live state, a task table with recorded output, and the run's parameters. The Sessions tab is the index of the child Sessions those runs produced — a multi-task run's container plus one row per task attempt, grouped by the Workspace each Session ran in and opened in the main column, since the workspace sidebar hides subagent Sessions by origin.
 - **The Session surfaces** are the right-sidebar *SOPs* tab and the `done/total` entry in the Session header. They show the runs that belong to that Session, each as a DAG plus one row per task.
@@ -10,7 +10,7 @@ The graph is the shared element. It is laid out in levels — roots first, every
 
 ![State is never colour alone: each of the six states carries a glyph and a localized label](diagrams/states.en.svg)
 
-Where a run lives, and where you watch it, is the next picture — the left half is inside one Session (header entry, right panel, container Session), the right half is the host-wide catalog. Both are read-only.
+Where a run lives, and where you watch it, is the next picture — the left half is inside one Session (header entry, right panel, container Session), the right half is the host-wide catalog. The catalog is read-only; a template YAML file can be opened in the system editor.
 
 ![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run](diagrams/surfaces.en.svg)
 
@@ -66,7 +66,7 @@ The review card also carries a **View graph** button: it opens the *Proposed SOP
 
 ## Configuring an SOP
 
-An SOP's configuration is **data**: a versioned task graph plus a `defaults` block, stored in the host's template domain and authored by asking the agent. There is no directory of SOP files to edit — the versioned catalog *is* the configuration, and the template page's **Config** tab is the reader for it. That tab shows the version as copyable JSON (the shape `sop_template` accepts) and an effective per-node table.
+An SOP's configuration is a **YAML file**: each template is one file under `$DSH_HOME/sops` (or the configured `templatesDir`) carrying its versions, tasks, and `defaults`. You can author it by asking the agent, or edit the current version in place — that path deliberately does not bump the version number. The template page's header shows the file's absolute path and can open or reveal it; the **Config** tab shows the version as copyable YAML (the shape `sop_template` accepts) and an effective per-node table.
 
 Because every expanded task runs in its own Session, every task can run on its own model. The four layers resolve in this order, later winning:
 

@@ -123,6 +123,8 @@ async function mount(options: { questions?: boolean } = {}): Promise<Mounted> {
     maxCheckReturns: 3,
     maxParallelChecks: 4,
     maxCheckTimeoutMs: 600_000,
+    templatesDir: join(directory, 'templates'),
+    legacyTemplatesFile: join(directory, 'legacy-templates.json'),
   })
   return {
     ctx,

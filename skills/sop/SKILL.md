@@ -29,6 +29,10 @@ and do not call `create` or `start` with placeholders.
   reference in place of `do`), its `depends_on` (a DAG; no cycles), and an
   `output` when downstream work reads it. Ask for the missing steps rather than
   inventing them.
+- **Manual edits** — each template is one YAML file and `get` reports its
+  absolute `file` path. If the user wants to change the definition by hand,
+  give them that path: editing an existing version in place does not bump its
+  version number. Use `preview` then `create` when they want a new version.
 - **Run parameters** — if the SOP will run repeatedly with different input data,
   name the `params` shape the task instructions expect and tell the user what to
   pass at start time.

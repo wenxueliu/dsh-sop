@@ -22,6 +22,8 @@ export type SopErrorCode =
   | 'SOP_GATE_UNSETTLED'
   | 'SOP_REFERENCE_INVALID'
   | 'SOP_OWNER_INVALID'
+  | 'SOP_TEMPLATE_FILE_ERROR'
+  | 'SOP_FILE_OPEN_FAILED'
 
 /** Typed error for SOP failures. */
 export class SopError extends HarnessError {
