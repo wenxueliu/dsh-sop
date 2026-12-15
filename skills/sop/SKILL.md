@@ -86,6 +86,25 @@ and do not call `create` or `start` with placeholders.
    without the tool's result.
 5. Report the template id and version, plus any warnings.
 
+## Node granularity
+
+The host does not constrain task size beyond structural and host limits (64 tasks per version; by default 128 after expansion, depth 3, 4 at once). Choose boundaries at the seams the engine actually cuts:
+
+- A task is a full fresh Session, not one tool call. It sees only `do`, the run `params`, and upstream outputs; its `output` is the artifact downstream reads and, when declared, what a SILENT failure is judged against.
+- The task is the unit of retry, resume, human gate, check, per-node configuration, and failure isolation: a retry reruns the whole node in a new Session, resume adopts finished tasks, and a failed node skips its dependents.
+
+Default: **one node = one deliverable you can name, or one place that needs its own control.** Many tool calls may happen inside one node.
+
+Split when downstream needs a named artifact from it; when it needs its own model or preset, retry policy, human gate, check, resume checkpoint, or parallel lane; when a late failure would redo expensive or irreversible work; or when it must be judged or approved before the next step. Keep together steps that share context and control needs. Do not split only because a step has several actions. Prefer independent sibling nodes feeding a join over a long serial chain.
+
+Special nodes:
+
+- A check node is one gate: group the checks that make one decision about one set of artifacts; they run in parallel under one budget and one escalation. Never split one decision across sibling check nodes, and never chain check nodes.
+- Put a human gate at the decision it protects.
+- A template reference is a reuse boundary, not a smaller node: extract a sequence only when multiple templates reuse it. References take no arguments and share the run's `params`.
+
+Before `preview`, name each node's deliverable, check that every `do` is self-contained for a child that never saw this conversation, and for every adjacent pair ask what merging would lose — if nothing, merge. Do not add checks, gates, or retries just to mark a boundary; they are opt-in and problem-driven.
+
 ## Execution (`sop_run`)
 
 1. `action: "start"` returns immediately with a run id; tasks keep running in the

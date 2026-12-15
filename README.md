@@ -160,6 +160,32 @@ After that, every new article is a run, not a new template, with that run's inpu
 
 > Run the tech-article SOP with params `{ "topic": "liquid-cooling data centers" }`.
 
+### Node granularity
+
+The engine does not constrain how large a task is; it constrains structure and resources (64 tasks per template version; by default 128 after expansion, reference depth 3, and 4 tasks at once). Granularity is your design choice, and the right place to cut is where the engine already cuts:
+
+- **A task is a whole new agent Session**, not one tool call. It sees only its `do`, the run `params`, and upstream outputs; its `output` is the artifact downstream reads — and, when declared, what a *silent* failure is judged against.
+- **A task is the unit of retry, resume, human gates, checks, configuration, and failure isolation.** A retry starts a new Session and reruns the whole node; resume adopts a finished task's output; model and retry policy are set per node; a failed node skips its dependents.
+
+As a default: **one node = one deliverable you can name, or one place that needs its own control.** A node may still run many tool calls inside.
+
+Split when:
+
+- downstream needs a specific, named artifact from it — the hand-off in `output`;
+- it needs its own model or preset, retry budget, human gate, check, resume checkpoint, or parallel lane;
+- a failure late in the node would redo expensive or irreversible work done early (put the early half in its own node and have it write its artifact down);
+- it must be judged or approved before the next step starts.
+
+Do not split just because a step has several actions, or because the graph could have more boxes. Steps that share context and control needs fit better in one Session, and splitting them adds context loss and output serialization; independent work is better written as sibling nodes feeding a join. A task cannot continue what a failed attempt built — if the second half must build on the first attempt's work, the first half's artifact must come from its own upstream node.
+
+Special nodes have their own granularity:
+
+- **A check node is a gate, not a step.** Put the checks that make one decision about one set of artifacts in one node: they run in parallel under one budget and one escalation. Do not spread one decision across sibling check nodes (their returns would race), and do not chain check nodes (a verdict is not data).
+- **A human gate belongs at the decision it protects**; it runs after the node's work and holds its dependents.
+- **A template reference is a reuse boundary, not a smaller node.** Extract a sequence only when more than one template reuses it; a reference takes no arguments and shares the run's `params`.
+
+Before creating, name each node's deliverable (if you cannot, merge it with a neighbour); make each `do` work for a child that never saw this conversation; and, for every adjacent pair, ask what merging would lose — if nothing, merge.
+
 ### Three ways to watch progress
 
 | Where | How | What you see |
