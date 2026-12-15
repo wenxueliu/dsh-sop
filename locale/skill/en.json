@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SOP skill",
+    "description": "The bundled sop skill an agent loads before creating or running an SOP. It checks the SOP inputs and the host runtime (provider, model, preset) against what the host can actually run, asks the user for anything missing, and then drives sop_template's preview → create and sop_run's start → poll → gate/resume workflow."
+  }
+}

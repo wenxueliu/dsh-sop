@@ -1322,9 +1322,10 @@ export class SopService extends Service {
   }
 
   /**
-   * The resolved plugin configuration, for the browser's effective-config view.
+   * The resolved plugin configuration, for the browser's effective-config view
+   * and the bundled skill's host section.
    * @returns the provider a task falls back to when neither the template nor the
-   *   run names one, plus the concurrency and timeout bounds.
+   *   run names one, plus the concurrency, timeout, and check bounds.
    */
   runtimeDefaults(): {
     defaultProvider: string
@@ -1334,6 +1335,10 @@ export class SopService extends Service {
     maxRetryBackoffMs: number
     maxNestedDepth: number
     maxExpandedTasks: number
+    allowScriptChecks: boolean
+    maxCheckReturns: number
+    maxParallelChecks: number
+    maxCheckTimeoutMs: number
   } {
     return {
       defaultProvider: this.resolved.defaultProvider,
@@ -1343,6 +1348,10 @@ export class SopService extends Service {
       maxRetryBackoffMs: this.resolved.maxRetryBackoffMs,
       maxNestedDepth: this.resolved.maxNestedDepth,
       maxExpandedTasks: this.resolved.maxExpandedTasks,
+      allowScriptChecks: this.resolved.allowScriptChecks,
+      maxCheckReturns: this.resolved.maxCheckReturns,
+      maxParallelChecks: this.resolved.maxParallelChecks,
+      maxCheckTimeoutMs: this.resolved.maxCheckTimeoutMs,
     }
   }
 

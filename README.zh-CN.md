@@ -14,7 +14,7 @@ dsh-sop 是 [harness_framework](https://github.com/wenxueliu/harness_framework) 
 
 这里有两类人，步骤并不相同。**使用插件**不需要 clone 仓库、也不需要 `pnpm install`：在 Web UI 的插件入口点几下，或者一条 `dsh plugin` 命令即可。**开发这个插件**才需要构建本仓库，见[开发](#开发)一节。
 
-两种方式下，bundle patch 都会插入两行：`sop`（即 `ctx.sops` 服务）和 `sop-tools`（两个面向模型的工具）。需要已发布的 `dsh >= 0.2.2-rc.3 < 0.3.0`。
+两种方式下，bundle patch 都会插入三行：`sop`（即 `ctx.sops` 服务）、`sop-tools`（两个面向模型的工具）和 `sop-skill`（内置的 `sop` 技能）。需要已发布的 `dsh >= 0.2.2-rc.3 < 0.3.0`。
 
 ### 使用：从插件入口安装
 
@@ -356,6 +356,10 @@ sop_run { "action": "rework", "run_id": "run-abc123", "task_id": "implementation
 ```
 
 任务可以带自己的运行时配置——`agent`、`model`、`reasoning_effort`、`max_tokens`、`agent_preset` 与 `retry`；create 还可以带一个 `defaults` 对象，字段相同但不含 `agent`。每个字段都可省略；省略后回退到哪一层，见 [一个任务如何解析配置](#一个任务如何解析配置)。由于每个任务在独立会话中运行，一条模板里的两个节点可以跑在两个不同模型上。
+
+### 内置技能
+
+插件注册了一个面向模型、按需加载的技能 `sop`（`dsh-sop/skill`），它是创建与执行 SOP 的指令集。它要求智能体在调用工具前先检查 SOP 的必填输入（场景、任务图、运行参数、模板身份）与宿主运行时（默认 provider、provider/model/preset 能力、宿主上限），缺失或含糊时先调用 `ask_user_question` 询问用户。每次加载都会把已解析的 `dsh-sop` 配置（默认 provider、重试/超时/校验上限）追加到正文，技能里给的是这台宿主的真实上限，而不是猜测。源文件是 `skills/sop/SKILL.md`，provider 在 `src/skill.ts`。用户目录下同名的 `sop` 技能会遮蔽内置版本，与其他内置技能一致。
 
 ## 状态
 

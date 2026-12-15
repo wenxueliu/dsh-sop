@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SOP 技能",
+    "description": "智能体在创建或执行 SOP 前加载的内置 sop 技能。它先检查 SOP 输入与宿主运行时（provider、model、preset）是否真的可用，缺失的参数会先询问用户，再驱动 sop_template 的 preview → create 与 sop_run 的 start → 轮询 → 人工门/恢复流程。"
+  }
+}

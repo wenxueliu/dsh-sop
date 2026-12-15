@@ -14,7 +14,7 @@ Execution is what differs. harness_framework launches Codex or Claude Code over 
 
 There are two audiences, and the steps differ. **Using the plugin** needs no checkout and no `pnpm install`: you add the bundle to your profile from the plugin entry in the Web UI or one `dsh plugin` command. **Working on the plugin** means building this repository, which the [Development](#development) section covers.
 
-Either way the bundle patch adds two rows: `sop` (the `ctx.sops` service) and `sop-tools` (the two model-facing tools). Requires a released `dsh >= 0.2.2-rc.3 < 0.3.0`.
+Either way the bundle patch adds three rows: `sop` (the `ctx.sops` service), `sop-tools` (the two model-facing tools), and `sop-skill` (the bundled `sop` skill). Requires a released `dsh >= 0.2.2-rc.3 < 0.3.0`.
 
 ### Use it: install through the plugin entry
 
@@ -358,6 +358,10 @@ Each task prompt is JSON shaped like harness_framework's:
 A task sent back to also receives `input.rework` — the round, the task the decision came from, the person's reason, and that task's output at the moment of the decision. Nothing else about the prompt changes, so a template that never uses a gate keeps exactly the prompt it always had.
 
 A task may carry its own runtime configuration — `agent`, `model`, `reasoning_effort`, `max_tokens`, `agent_preset`, `retry`, and the `human` gate flag — and a create may carry a `defaults` object with the same fields minus `agent` and `human`. Any task may also declare an `owner` (at most 30 characters): free text naming who is accountable for that node. It is stored verbatim, shown on the graph and in every task table, and never sent to the task's child agent. Every field is optional; see [how a task resolves its configuration](#how-a-task-resolves-its-configuration) for what an omitted field falls back to. Because each task runs in its own Session, two nodes of one template can run on two different models.
+
+### Bundled skill
+
+The bundle registers one model-invocable skill named `sop` (`dsh-sop/skill`), the on-demand instruction set for authoring and running SOPs. It makes the agent check the required inputs — scenario, task graph, run parameters, template identity — and the host runtime — default provider, provider/model/preset capability, host limits — before calling a tool, and call `ask_user_question` when anything is missing or ambiguous. Every load appends the resolved `dsh-sop` configuration (default provider, retry/timeout/check bounds) to the body, so the skill states real host limits instead of guesses. The source is `skills/sop/SKILL.md`; the provider is `src/skill.ts`. A user skill named `sop` shadows the bundled one, as with any bundled skill.
 
 ## State
 

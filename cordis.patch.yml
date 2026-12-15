@@ -1,6 +1,8 @@
 # dsh-sop: versioned SOP templates and durable DAG runs over subagents.
 # The service owns the template catalog and run scheduler; the tools row exposes
-# it to the model. Both rows load only in profiles that install this bundle.
+# it to the model; the skill row teaches the model the create/run workflow and
+# makes it check the required inputs and host runtime before acting. All rows
+# load only in profiles that install this bundle.
 
 - insert:
     - id: sop
@@ -8,3 +10,6 @@
 
     - id: sop-tools
       name: dsh-sop/tools
+
+    - id: sop-skill
+      name: dsh-sop/skill
