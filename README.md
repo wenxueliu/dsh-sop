@@ -207,6 +207,7 @@ To stop mid-run, say "abort that run". The agent calls `sop_run` with `action: "
 - Every task runs in **its own new Session**, which sees none of your conversation with the main agent. Write each task's `do` as a complete, self-contained instruction; the child gets only `do`, the run `params`, and its upstream tasks' outputs.
 - Tasks are wired by `depends_on`. When one fails, its transitive dependents are skipped and the run is recorded as `failed` — after its attempts are spent, if it has a `retry` policy. A run that stopped with unfinished tasks can be **resumed** as a new run that keeps the finished ones.
 - Provider failures (`SOP_PROVIDER_UNAVAILABLE`, `SOP_CAPABILITY_UNAVAILABLE`) are raised at **create** time now — `preview` reports them and `create` refuses — so a template no run could start never reaches the catalog. They are re-checked when a run starts, since a provider can disappear afterwards; see the next section.
+- **One template can run more than once at the same time.** Starting the same template again creates a separate run with its own DAG, and those runs execute in parallel. `maxConcurrentTasks` is a per-run cap, not a host-wide budget, so N concurrent runs may execute up to N × `maxConcurrentTasks` tasks. The plugin serializes template-file writes only, never starting or executing runs.
 
 ## Configuration
 
