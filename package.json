@@ -41,7 +41,7 @@
     "icon.svg",
     "icon-tools.svg"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "dsh": {
     "manifestVersion": 1,
     "bundle": {
