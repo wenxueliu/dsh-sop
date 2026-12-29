@@ -9,6 +9,8 @@ import {
   readTemplate,
   readTemplateCatalog,
   readTemplateDetail,
+  readTemplateGraph,
+  readNodeDefinitions,
 } from '../src/client/wire.ts'
 
 const template = {
@@ -72,6 +74,341 @@ describe('readTemplate', () => {
   })
 })
 
+describe('readTemplate graph model', () => {
+  it('reads nodes, edges, edge rules, and node definitions', () => {
+    const parsed = readTemplate({
+      id: 'tpl-g',
+      name: 'Graph',
+      currentVersion: 1,
+      versions: [{
+        version: 1,
+        tasks: [{ id: 'a', do: 'A' }],
+        graph: {
+          protocol: 'sop-graph/v2',
+          kind: 'graph',
+          nodes: [{
+            id: 'a',
+            definition: { id: 'def-a', version: 1 },
+            config: { agent: 'acp', reasoning_effort: 'low', max_tokens: 100, human: true },
+          }],
+          edges: [{
+            from: 'a',
+            to: 'b',
+            activation: { outcomes: ['success'], routes: ['ok'] },
+            bindings: [{ output: 'out', input: 'in' }],
+          }],
+        },
+        definitions: [{
+          protocol: 'sop-graph/v2',
+          kind: 'node-definition',
+          id: 'def-a',
+          version: 1,
+          inputs: ['in'],
+          spec: {
+            kind: 'check',
+            checks: [{
+              id: 'c1',
+              kind: 'model',
+              rubric: 'judge',
+              causes: [{ id: 'bad', when: 'wrong', failure_route: 'to-a' }],
+            }],
+            failure_routes: [{ id: 'to-a', targets: [{ node: 'a' }] }],
+          },
+        }],
+      }],
+    })
+    const version = parsed?.versions[0]
+    expect(version?.graph?.nodes[0]?.definition).toEqual({ id: 'def-a', version: 1 })
+    expect(version?.graph?.nodes[0]?.config).toMatchObject({
+      agent: 'acp', reasoningEffort: 'low', maxTokens: 100, human: true,
+    })
+    expect(version?.graph?.edges[0]?.activation).toEqual({ outcomes: ['success'], routes: ['ok'] })
+    expect(version?.graph?.edges[0]?.bindings).toEqual([{ output: 'out', input: 'in' }])
+    const definition = version?.definitions?.[0]
+    expect(definition?.inputs).toEqual(['in'])
+    expect(definition?.spec.kind).toBe('check')
+    expect(definition?.spec.checks?.[0]?.causes?.[0]?.failureRoute).toBe('to-a')
+    expect(definition?.spec.failureRoutes?.[0]?.targets[0]).toEqual({ kind: 'node', node: 'a' })
+  })
+
+  it('falls back to the task fields when the Host sends no graph', () => {
+    const parsed = readTemplate({
+      id: 'tpl-1', name: 'x', currentVersion: 1,
+      versions: [{ version: 1, tasks: [{ id: 'a', do: 'A' }] }],
+    })
+    expect(parsed?.versions[0]?.graph).toBeUndefined()
+    expect(parsed?.versions[0]?.tasks[0]?.id).toBe('a')
+  })
+
+  it('accepts a graph-only version and leaves the compatibility tasks empty', () => {
+    const parsed = readTemplate({
+      id: 'tpl-g', name: 'Graph only', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: {
+          protocol: 'sop-graph/v2',
+          kind: 'graph',
+          nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }],
+          edges: [{ from: 'a', to: 'b' }],
+        },
+        definitions: [{
+          id: 'work-a',
+          version: 1,
+          spec: { kind: 'agent', do: 'Do A', output: 'notes' },
+        }],
+      }],
+    })
+    const version = parsed?.versions[0]
+    expect(version?.graph?.nodes[0]?.id).toBe('a')
+    expect(version?.graph?.edges).toEqual([{ from: 'a', to: 'b' }])
+    expect(version?.definitions?.[0]?.spec).toMatchObject({ kind: 'agent', do: 'Do A', output: 'notes' })
+    expect(version?.tasks).toEqual([])
+  })
+
+  it('keeps both graph and tasks when the Host sends both', () => {
+    const parsed = readTemplate({
+      id: 'tpl-both', name: 'Both', currentVersion: 1,
+      versions: [{
+        version: 1,
+        tasks: [{ id: 'legacy', do: 'Legacy task' }],
+        graph: {
+          protocol: 'sop-graph/v2',
+          kind: 'graph',
+          nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }],
+          edges: [],
+        },
+      }],
+    })
+    const version = parsed?.versions[0]
+    // The parser preserves both sources; the template page chooses the graph.
+    expect(version?.graph?.nodes[0]?.id).toBe('a')
+    expect(version?.tasks[0]?.id).toBe('legacy')
+  })
+
+  it('drops a version with neither a readable graph nor a readable task list', () => {
+    const parsed = readTemplate({
+      id: 'tpl-drop', name: 'Drop', currentVersion: 2,
+      versions: [
+        { version: 1, graph: { nodes: [{ id: 'bad' }], edges: [] } },
+        { version: 2, tasks: [{ id: 'kept', do: 'Kept' }] },
+      ],
+    })
+    expect(parsed?.versions.map(version => version.version)).toEqual([2])
+    expect(parsed?.versions[0]?.tasks[0]?.id).toBe('kept')
+  })
+
+  it('drops malformed nodes, edges, activation outcomes, bindings, and definitions', () => {
+    const graph = readTemplateGraph({
+      protocol: 'sop-graph/v2',
+      kind: 'graph',
+      nodes: [
+        { id: 'a', definition: { id: 'work-a', version: 1 } },
+        { id: 'no-definition' },
+        { definition: { id: 'work-b', version: 1 } },
+        'not-a-node',
+      ],
+      edges: [
+        {
+          from: 'a',
+          to: 'b',
+          activation: { outcomes: ['success', 'bogus', 7], routes: ['ok', ''] },
+          bindings: [{ output: 'out', input: 'in' }, { output: 'missing-input' }],
+        },
+        { from: 'a' },
+        { to: 'b' },
+        'not-an-edge',
+      ],
+    })
+    expect(graph?.nodes.map(node => node.id)).toEqual(['a'])
+    expect(graph?.edges).toHaveLength(1)
+    expect(graph?.edges[0]?.activation).toEqual({ outcomes: ['success'], routes: ['ok'] })
+    expect(graph?.edges[0]?.bindings).toEqual([{ output: 'out', input: 'in' }])
+
+    const definitions = readNodeDefinitions([
+      { id: 'work-a', version: 1, spec: { kind: 'agent', do: 'Do A' } },
+      { id: 'broken', version: 1, spec: { kind: 'unknown' } },
+      { id: 'no-spec', version: 1 },
+      'not-a-definition',
+    ])
+    expect(definitions?.map(definition => definition.id)).toEqual(['work-a'])
+  })
+
+  it('reads a graph whose edges field is absent or malformed as node-only', () => {
+    const graph = readTemplateGraph({
+      protocol: 'sop-graph/v2',
+      kind: 'graph',
+      nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }],
+      edges: 'not-an-array',
+    })
+    expect(graph?.nodes.map(node => node.id)).toEqual(['a'])
+    expect(graph?.edges).toEqual([])
+  })
+
+  it('reads the version defaults including agent, repair, and check fields', () => {
+    const parsed = readTemplate({
+      id: 'tpl-d', name: 'Defaults', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: { nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }], edges: [] },
+        defaults: {
+          provider: 'spawn',
+          agent: 'acp',
+          model: 'm1',
+          reasoningEffort: 'high',
+          maxTokens: 900,
+          agentPreset: 'coder',
+          retry: { maxAttempts: 3, backoffMs: 100, maxBackoffMs: 500 },
+          repairBudget: 2,
+          checkParallelism: 3,
+          checkTimeoutMs: 1_500,
+        },
+      }],
+    })
+    expect(parsed?.versions[0]?.defaults).toEqual({
+      provider: 'spawn',
+      agent: 'acp',
+      model: 'm1',
+      reasoningEffort: 'high',
+      maxTokens: 900,
+      agentPreset: 'coder',
+      retry: { maxAttempts: 3, backoffMs: 100, maxBackoffMs: 500 },
+      repairBudget: 2,
+      checkParallelism: 3,
+      checkTimeoutMs: 1_500,
+    })
+  })
+
+  it('also reads snake_case defaults and drops unusable field values', () => {
+    const parsed = readTemplate({
+      id: 'tpl-d', name: 'Defaults', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: { nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }], edges: [] },
+        defaults: {
+          reasoning_effort: 'low',
+          max_tokens: 200,
+          agent_preset: 'coder',
+          retry: { max_attempts: 2, backoff_ms: 50, max_backoff_ms: 100 },
+          repair_budget: 1,
+          check_parallelism: 'nope',
+          check_timeout_ms: 700,
+        },
+      }],
+    })
+    expect(parsed?.versions[0]?.defaults).toEqual({
+      reasoningEffort: 'low',
+      maxTokens: 200,
+      agentPreset: 'coder',
+      retry: { maxAttempts: 2, backoffMs: 50, maxBackoffMs: 100 },
+      repairBudget: 1,
+      checkTimeoutMs: 700,
+    })
+  })
+
+  it('reads node config fields, including failure routes and check knobs', () => {
+    const parsed = readTemplate({
+      id: 'tpl-c', name: 'Config', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: {
+          protocol: 'sop-graph/v2',
+          kind: 'graph',
+          nodes: [{
+            id: 'a',
+            definition: { id: 'work-a', version: 1 },
+            config: {
+              provider: 'spawn',
+              agent: 'acp',
+              model: 'm1',
+              reasoning_effort: 'high',
+              max_tokens: 900,
+              agent_preset: 'coder',
+              retry: { max_attempts: 3, backoff_ms: 100, max_backoff_ms: 500 },
+              human: true,
+              repair_budget: 2,
+              check_parallelism: 3,
+              check_timeout_ms: 1_500,
+              failure_routes: [{
+                id: 'to-work',
+                targets: [
+                  { node: 'work' },
+                  { definition: { id: 'repair-work', version: 2 } },
+                  { template: { template_id: 'fact-check', version: 3 } },
+                ],
+              }],
+            },
+          }],
+          edges: [],
+        },
+      }],
+    })
+    expect(parsed?.versions[0]?.graph?.nodes[0]?.config).toEqual({
+      provider: 'spawn',
+      agent: 'acp',
+      model: 'm1',
+      reasoningEffort: 'high',
+      maxTokens: 900,
+      agentPreset: 'coder',
+      retry: { maxAttempts: 3, backoffMs: 100, maxBackoffMs: 500 },
+      human: true,
+      repairBudget: 2,
+      checkParallelism: 3,
+      checkTimeoutMs: 1_500,
+      failureRoutes: [{
+        id: 'to-work',
+        targets: [
+          { kind: 'node', node: 'work' },
+          { kind: 'definition', definition: { id: 'repair-work', version: 2 } },
+          { kind: 'template', templateId: 'fact-check', version: 3 },
+        ],
+      }],
+    })
+  })
+
+  it('reads definition spec variants for template, foreach, and failure routes', () => {
+    const parsed = readTemplate({
+      id: 'tpl-defs', name: 'Definitions', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: { nodes: [{ id: 'a', definition: { id: 'splice', version: 1 } }], edges: [] },
+        definitions: [
+          { id: 'splice', version: 1, inputs: ['in'], outputs: ['out'], routes: ['r'], spec: { kind: 'template', template_id: 'inner', version: 2 } },
+          { id: 'fan', version: 3, dependencies: [{ id: 'splice', version: 1 }], spec: { kind: 'foreach', from: 'items', template_id: 'inner' } },
+          { id: 'judge', version: 1, spec: { kind: 'check', checks: [{ id: 'c1', kind: 'script', run: 'test', timeout_ms: 100, failure_route: 'redo' }], failure_routes: [{ id: 'redo', targets: [{ definition: { id: 'repair', version: 1 } }, { template: { template_id: 'inner' } }] }] } },
+        ],
+      }],
+    })
+    const definitions = parsed?.versions[0]?.definitions
+    expect(definitions?.[0]).toMatchObject({
+      id: 'splice', version: 1, inputs: ['in'], outputs: ['out'], routes: ['r'],
+      spec: { kind: 'template', templateId: 'inner', version: 2 },
+    })
+    expect(definitions?.[1]).toMatchObject({
+      id: 'fan', version: 3, dependencies: [{ id: 'splice', version: 1 }],
+      spec: { kind: 'foreach', from: 'items', templateId: 'inner' },
+    })
+    expect(definitions?.[2]?.spec.checks?.[0]).toMatchObject({
+      id: 'c1', kind: 'script', run: 'test', timeoutMs: 100, failureRoute: 'redo',
+    })
+    expect(definitions?.[2]?.spec.failureRoutes?.[0]?.targets).toEqual([
+      { kind: 'definition', definition: { id: 'repair', version: 1 } },
+      { kind: 'template', templateId: 'inner' },
+    ])
+  })
+
+  it('keeps a graph whose referenced definitions are absent', () => {
+    const parsed = readTemplate({
+      id: 'tpl-missing', name: 'Missing definition', currentVersion: 1,
+      versions: [{
+        version: 1,
+        graph: { nodes: [{ id: 'a', definition: { id: 'gone', version: 1 } }], edges: [] },
+      }],
+    })
+    expect(parsed?.versions[0]?.graph?.nodes[0]?.definition).toEqual({ id: 'gone', version: 1 })
+    expect(parsed?.versions[0]?.definitions).toBeUndefined()
+  })
+})
+
 describe('readRunCatalog', () => {
   it('narrows a well-formed payload, edges included', () => {
     const runs = readRunCatalog({ runs: [run] })
@@ -106,6 +443,28 @@ describe('readTemplateDetail', () => {
     const detail = readTemplateDetail({ template, runs: [run] })
     expect(detail?.template.id).toBe('tpl-1')
     expect(detail?.runs).toHaveLength(1)
+  })
+
+  it('accepts a graph-only template payload', () => {
+    const detail = readTemplateDetail({
+      template: {
+        id: 'tpl-g',
+        name: 'Graph only',
+        currentVersion: 1,
+        versions: [{
+          version: 1,
+          graph: {
+            protocol: 'sop-graph/v2',
+            kind: 'graph',
+            nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }],
+            edges: [],
+          },
+        }],
+      },
+      runs: [],
+    })
+    expect(detail?.template.versions[0]?.graph?.nodes[0]?.id).toBe('a')
+    expect(detail?.template.versions[0]?.tasks).toEqual([])
   })
 
   it('rejects a payload without a readable template', () => {

@@ -1,0 +1,53 @@
+protocol: sop-graph/v2
+kind: graph
+nodes:
+  - id: fetch
+    definition:
+      id: fetch-invoice
+      version: 1
+  - id: classify
+    definition:
+      id: classify-invoice
+      version: 1
+  - id: review-billing
+    definition:
+      id: review-invoice
+      version: 1
+  - id: review-support
+    definition:
+      id: review-invoice
+      version: 1
+  - id: merge
+    definition:
+      id: merge-review
+      version: 1
+edges:
+  - from: fetch
+    to: classify
+    bindings:
+      - output: invoice
+        input: invoice
+  - from: classify
+    to: review-billing
+    activation:
+      routes: [billing]
+    bindings:
+      - output: label
+        input: label
+  - from: classify
+    to: review-support
+    activation:
+      routes: [support]
+    bindings:
+      - output: label
+        input: label
+  - from: review-billing
+    to: merge
+    bindings:
+      - output: finding
+        input: billing
+  - from: review-support
+    to: merge
+    bindings:
+      - output: finding
+        input: support

@@ -1,3 +1,5 @@
+> **Implementation note.** This plugin now follows [`docs/design/final-design.zh.md`](docs/design/final-design.zh.md): YAML template versions wrap a `sop-graph/v2` graph, node definitions are immutable exact versions, nodes run in ordinary main Sessions and complete through Node Reports, checks use one repair budget and one Gate, foreach expands formal per-item nodes, and Resume starts a new run. Parts of the older prose below still use the historical task vocabulary; the design document and the tool schemas are authoritative.
+
 # dsh-sop
 
 English | [简体中文](README.zh-CN.md)
@@ -75,9 +77,9 @@ It copies the earlier units to the current names, rewrites the recorded unit nam
 
 ## Using it
 
-**The UI does not author or run.** There is no authoring form and no run button: creating a template and starting, polling, or aborting a run all happen by asking the agent in conversation, and it calls the two tools itself. The browser half is a **catalog view** — the SOPs page (templates, instances, and a Session index grouped by Workspace; templates and instances drawn as DAGs) plus the Session panel and header entry. The one file action it offers is handing a template's YAML file to the system editor or file manager, so a person can change the definition outside the GUI. See [Web UI](#web-ui).
+**The UI does not create templates or run them.** There is no form for a new template and no run button: creating a template and starting, polling, or aborting a run all happen by asking the agent in conversation, and it calls the two tools itself. The browser half is a **catalog view** — the SOPs page (templates, instances, and a Session index grouped by Workspace; templates and instances drawn as DAGs) plus the Session panel and header entry. A template's **Config** tab can edit its YAML online, and saving appends the edited document as a new version; its YAML file can still be handed to the system editor or file manager. See [Web UI](#web-ui).
 
-Beyond opening a template file, the one thing you do click is the **approval of a new template**: the agent cannot commit one on its own, so a create stops and waits for you on a review card. That card is the only writing control the browser offers, and it grants or refuses an action the agent proposed — it never authors one.
+When the agent writes a template in conversation, the one thing you click is the **approval of a new template**: the agent cannot commit one on its own, so a create stops and waits for you on a review card. That card only grants or refuses what the agent proposed and never authors a draft. Editing a template on its page is a direct save by you and does not go through that card.
 
 ### Thirty-second start
 
@@ -97,7 +99,7 @@ Ownership defaults to the current user, so the agent does not need to ask who ow
 
 ![One authoring round: preview validates without writing, the review card waits for you, create re-validates and commits, then start and get drive the run](docs/diagrams/authoring.en.svg)
 
-Three things then appear in the UI: a **`2/2` progress entry in the top-right of the Session header**; the **"SOPs" tab in the right sidebar**, where the run draws as a DAG with each task's state, duration, and output; and the run also shows up on the **SOPs page** under Instances, next to its template under Templates.
+Three things then appear in the UI: a **`2/2` progress entry in the top-right of the Session header**; the **"SOPs" tab in the right sidebar**, where the run draws as a DAG showing each node's state and elapsed time, with a per-task duration and output beneath it; and the run also shows up on the **SOPs page** under Instances, next to its template under Templates.
 
 ### Where templates are saved
 
@@ -107,7 +109,7 @@ Templates are not stored in a Session; they are **one YAML file per template on 
 ~/.dsh/sops/<template-id>.yaml
 ```
 
-The file is the source of truth, not an export the plugin reloads into another store. The template page shows its absolute path, with buttons to copy the path, open it in the system's default editor, or reveal it in the file manager (a headless host only shows the path). Editing an existing version in that file changes it **in place and does not bump the version number**; use `sop_template` `create` when you want to append a new version.
+The file is the source of truth, not an export the plugin reloads into another store. The template page shows its absolute path, with buttons to copy the path, open it in the system's default editor, or reveal it in the file manager (a headless host only shows the path). The template's **Config** tab can also edit the YAML online: saving appends the document as a new version and keeps every earlier version. Editing an existing version in the file itself still changes it **in place and does not bump the version number**; use the online editor or `sop_template` `create` when you want to append a new version.
 
 So:
 
@@ -115,7 +117,8 @@ So:
 - **A run's Sessions form one family.** A run of more than one task gets a container Session that parents every task, so it appears in the session tree as one expandable entry (`sop run-xxx · template vN`) with the tasks underneath. A single-task run skips the container: one child under the root already reads unambiguously.
 - **Runs belong to their Session, but the catalog is host-wide.** Only the owning Session's header and sidebar panel show a run's live progress through the projection, and `listRuns` never sees another Session's runs. The **SOPs page** lists runs from every Session, read from a derived host catalog, so you can find work started anywhere. To run the same template elsewhere, `start` it again from that Session.
 - To see what exists, ask the agent to list the templates; it calls `sop_template` with `action: "list"`.
-- **Hand edits skip the version bump.** Open the template's YAML file, change the current version's `tasks` or `defaults`, and save: the next catalog read picks it up while the version number and the other versions stay as they were. Append a version through `sop_template` when you want the old one preserved.
+- **An online edit bumps the version.** Change the YAML in the template's Config tab and save: the Host validates the document, appends it as the next version, and leaves every earlier version intact.
+- **Hand edits skip the version bump.** Open the template's YAML file, change the current version's `tasks` or `defaults`, and save: the next catalog read picks it up while the version number and the other versions stay as they were. Use the online editor or `sop_template` when you want the old one preserved.
 - To change only the **name or description**, use `update` rather than `create`: it edits the metadata in place and keeps the id, so past runs stay linked to the same template. Renaming through `create` would add a version whose task graph never changed.
 - An append that omits `description` **keeps the existing one**; adding a version should never quietly edit the catalog entry.
 - **An unapproved draft is not stored anywhere durable.** It is staged per Session only while its review card is open, so a restart during the review means asking the agent to preview again.
@@ -137,13 +140,32 @@ So "don't create a new template" covers the **first two cases only** — it mean
 
 A task can reference another template version instead of carrying its own instruction:
 
-```json
-{ "id": "check", "sub_sop": { "template_id": "fact-check", "version": 2 }, "depends_on": ["draft"] }
+```yaml
+- id: check
+  sub_sop:
+    template_id: fact-check
+    version: 2
+  depends_on: [draft]
 ```
 
 At run start the referenced tasks are spliced into the same graph under `<reference>.<task>` ids, and the run executes **one flat task graph** — no child run, no second lifecycle. The reference's dependencies feed the spliced graph's first tasks; the reference's dependents wait for its last tasks. Those first tasks receive the actual upstream outputs as `input.entry`, while every spliced task still reads its own template's upstream ids, so the reused instruction does not have to know the caller's graph. The whole graph shares the run's `params`.
 
 `retry`, `human`, `output`, and the runtime fields cannot be set on a reference: declare them on the referenced template's tasks. Omit `version` to pin whatever the target serves when the run starts; the run records the resolved versions and its entire expansion, so later versions never rewrite what a finished or resumed run did. The host bounds the composition with `maxNestedDepth` (3) and `maxExpandedTasks` (128); cycles, archived targets, and missing versions are refused before the run starts. See [ADR 0008](docs/adr/0008-a-reference-is-expanded-when-the-run-starts.md).
+
+### Repeating a sequence per item: a fan-out
+
+When the number of copies is only known at run time, a task can be a `foreach` fan-out instead of a reference:
+
+```yaml
+- id: implement
+  foreach:
+    from: design
+    template_id: task-flow
+    version: 3
+  depends_on: [design]
+```
+
+The `from` task must be a `do` task in the same template and also appear in `depends_on`. Its output is the item list: a JSON array of `{"id": "...", "input": {...}}` objects. Once that task settles, the referenced version is expanded once per item under `implement.<item id>.<task>` ids; each instance's entry tasks wait on the fan-out's dependencies and receive the item's `input` as `input.entry`. The fan-out node itself runs nothing: it settles only after every instance exit, with JSON `{"items":[{"id","outputs":{...}}]}`, and its dependents wait for it. Instances are ordinary tasks — per-item retry, gates, checks, and resume — and appear in the run and its `instances` list. The resolved version is pinned on first expansion; sending the source back marks the old instances `skipped` and drops them from the recorded graph before expanding the new list, while any other send-back keeps them. The protocol is unchanged: this is deferred expansion of a template reference, not a runtime-created protocol node. Instances count toward `maxExpandedTasks` and fan-out nesting toward `maxNestedDepth`; an invalid list fails the fan-out node and skips its dependents. See [ADR 0015](docs/adr/0015-a-fan-out-expands-inside-the-run-at-run-time.md).
 
 ### A real example
 
@@ -151,14 +173,22 @@ Create a three-step article SOP (once; it stays available afterwards):
 
 > Create an SOP "tech-article": research liquid-cooling data centers, write an 800-word article from it, then fact-check the article. Each step depends on the previous one.
 
-The agent calls `sop_template` with these `tasks`:
+The agent calls `sop_template` with this YAML `document`:
 
-```json
-[
-  { "id": "research", "do": "Research liquid-cooling data centers; return a bullet list of findings", "output": "research notes" },
-  { "id": "draft", "do": "Write an 800-word article from the research notes", "depends_on": ["research"], "output": "article draft" },
-  { "id": "factcheck", "do": "Fact-check the article and list any wrong claims", "depends_on": ["draft"], "output": "issue list" }
-]
+```yaml
+name: tech-article
+tasks:
+  - id: research
+    do: Research liquid-cooling data centers; return a bullet list of findings
+    output: research notes
+  - id: draft
+    do: Write an 800-word article from the research notes
+    depends_on: [research]
+    output: article draft
+  - id: factcheck
+    do: Fact-check the article and list any wrong claims
+    depends_on: [draft]
+    output: issue list
 ```
 
 After that, every new article is a run, not a new template, with that run's inputs passed as `params`:
@@ -187,6 +217,7 @@ Special nodes have their own granularity:
 
 - **A check node is a gate, not a step.** Put the checks that make one decision about one set of artifacts in one node: they run in parallel under one budget and one escalation. Do not spread one decision across sibling check nodes (their returns would race), and do not chain check nodes (a verdict is not data).
 - **A human gate belongs at the decision it protects**; it runs after the node's work and holds its dependents.
+- **A node can also ask its owner while it works.** A child Session that needs answers before it can finish uses `ask_user_question` as usual; the SOP service shadows the host tool for task children and routes the card to the run owner, returning each answer to the same child. It can ask again across rounds; the node's attempt timeout pauses while the person answers.
 - **A template reference is a reuse boundary, not a smaller node.** Extract a sequence only when more than one template reuses it; a reference takes no arguments and shares the run's `params`.
 
 Before creating, name each node's deliverable (if you cannot, merge it with a neighbour); make each `do` work for a child that never saw this conversation; and, for every adjacent pair, ask what merging would lose — if nothing, merge.
@@ -215,7 +246,7 @@ There are two layers of configuration, and it is worth knowing which is which be
 
 ### Where an SOP's configuration lives
 
-**An SOP's own configuration is a YAML file.** A template is a versioned task graph; each template lives in one YAML file, `$DSH_HOME/sops/<template-id>.yaml` by default (change the directory with `templatesDir`). The file uses the same field names the `sop_template` tool accepts (snake_case `tasks`, `defaults`, `checks`, …) plus version metadata (`version`, `created_at`, `current_version`). You can author it by asking the agent (`sop_template` appends versions) or edit the current version directly in the file, which does not bump the version number. The template page's **Config** tab shows the version as copyable YAML, and its header gives the file's absolute path with copy, edit, and reveal actions. When the YAML directory is empty at startup, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported once and renamed to `.migrated`. See [ADR 0012](docs/adr/0012-templates-are-yaml-files.md).
+**An SOP's own configuration is a YAML file.** A template is a versioned task graph; each template lives in one YAML file, `$DSH_HOME/sops/<template-id>.yaml` by default (change the directory with `templatesDir`). The file is a YAML template document using the same snake_case field names the `sop_template` tool accepts (`template_id`, `name`, `current_version`, `versions` with `version`/`created_at`/`defaults`/`tasks`). The tool's `preview`/`create` accept that document directly, and `get`/`list` return it as YAML. You can author it by asking the agent (`sop_template` appends versions) or edit the current version directly in the file, which does not bump the version number. The template page's **Config** tab shows the current version as copyable YAML, and its header gives the file's absolute path with copy, edit, and reveal actions. When the YAML directory is empty at startup, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported once and renamed to `.migrated`; an existing file that still spells the id `id` is rewritten once with `template_id`. See [ADR 0012](docs/adr/0012-templates-are-yaml-files.md) and [ADR 0013](docs/adr/0013-the-template-authoring-interface-is-yaml.md).
 
 **The plugin's own knobs** are the `sop` row in `cordis.yml`:
 
@@ -264,14 +295,23 @@ These three share one state model, so they read together:
 
 A task is tried once unless something asks for more. `retry` takes `max_attempts`, `backoff_ms`, and `max_backoff_ms`, and it may sit on one task or on the version's `defaults` for every node:
 
-```sh
-sop_template { "action": "preview", "name": "digest",
-  "defaults": { "retry": { "max_attempts": 2, "backoff_ms": 2000 } },
-  "tasks": [
-    { "id": "fetch", "do": "Fetch the feed", "retry": { "max_attempts": 4 } },
-    { "id": "write", "do": "Write the digest", "depends_on": ["fetch"] }
-  ] }
+```yaml
+name: digest
+defaults:
+  retry:
+    max_attempts: 2
+    backoff_ms: 2000
+tasks:
+  - id: fetch
+    do: Fetch the feed
+    retry:
+      max_attempts: 4
+  - id: write
+    do: Write the digest
+    depends_on: [fetch]
 ```
+
+That document is what `sop_template` action `preview` accepts; `create` takes the same document.
 
 Omitted means one attempt, which is why every template written before retry existed behaves exactly as it did. The plugin config is a **ceiling**, not a default (`maxTaskAttempts`, `maxRetryBackoffMs`): a durable template cannot spend more of the operator's budget than the operator allowed.
 
@@ -311,13 +351,21 @@ The resumed outputs come from the owning Session's projection — the untruncate
 
 A node may declare `human: true`. The node still runs in its own child Session — the gate is not a pause inside a task but a hold in front of its dependents. When it finishes, the run stops there: the task reads **Awaiting you**, its output is already recorded, and every task after it stays pending.
 
-```sh
-sop_template { "action": "preview", "name": "design-chain", ...
-  "tasks": [
-    { "id": "architecture", "do": "Write the architecture" },
-    { "id": "design-review", "do": "Review it", "depends_on": ["architecture"] },
-    { "id": "implementation-design", "do": "Write the implementation design", "depends_on": ["design-review"], "human": true },
-    { "id": "implementation", "do": "Implement it", "depends_on": ["implementation-design"] } ] }
+```yaml
+name: design-chain
+tasks:
+  - id: architecture
+    do: Write the architecture
+  - id: design-review
+    do: Review it
+    depends_on: [architecture]
+  - id: implementation-design
+    do: Write the implementation design
+    depends_on: [design-review]
+    human: true
+  - id: implementation
+    do: Implement it
+    depends_on: [implementation-design]
 ```
 
 The gate is normally settled by a card in the conversation, not by the model: it shows the gated task's output and offers **Approve and continue**, or **Send back to *task*** — one option per node the gated task was built from — plus a second question for the reason. The answer lands directly on the scheduler; the model is not asked and cannot decide on the user's behalf.
@@ -342,6 +390,10 @@ sop_run { "action": "rework", "run_id": "run-abc123", "task_id": "implementation
 A gate holds no concurrency slot, no model call, and no attempt, so waiting costs nothing however long it takes — and it survives a restart: the startup repair leaves a parked run alone, and the next decision rebuilds the scheduler from the run's own recorded state under the same run id, with finished tasks replayed and nothing re-executed. A gated run cannot be resumed, because it has not stopped.
 
 If no card could be shown — no `userQuestions` service, a caller that is not a live root agent, a dismissed panel — the gate stays **open**. Nothing is ever released by default.
+
+### A node can ask its owner in place
+
+A node that needs decisions **before finishing** — requirement clarification over several rounds — does not need to finish first. Its child Session calls `ask_user_question` normally; the SOPS service shadows the host tool in that task child's scope and forwards the call to the run owner's live root Agent through the same user-questions seam the gate uses. The card opens in the owner's conversation, the answer returns to the **same** child Session as the tool result, and the node can ask again in the next round with its context intact. Nothing is skipped or approved by default, and the attempt deadline pauses while the person is answering. This needs a local continuable provider (the default `spawn`), plus `tools` and `userQuestions`; external providers keep the old refusal. The node's instruction must allow asking — a `do` that says "no interactive channel, run in draft mode" still forbids it.
 
 Set these on the `sop` row in `cordis.yml`. Providers named in a template must be registered on the host, otherwise `startRun` fails with `SOP_PROVIDER_UNAVAILABLE` before any task starts. `defaultProvider` names that registered Session provider: `spawn` is the plain new-Session backend, while ACP-backed providers launch an external agent (Codex, Claude Code) and exchange text. Naming `model` on a provider without model support fails with `SOP_CAPABILITY_UNAVAILABLE`.
 
@@ -373,7 +425,7 @@ Checks are **optional and problem-driven**: nothing requires one on every node, 
 
 ## Tools
 
-`sop_template` — `preview` / `create` / `list` / `get` / `update` / `archive` / `unarchive`. **Authoring is two steps**: `preview` only validates and writes nothing, returning every `violation` at once (path-qualified, e.g. `tasks[2].depends_on[0]: unknown task "reserch" (did you mean "research"?)`), non-blocking `warnings`, and a rendered `markdown` summary; `create` re-validates the same arguments, then **blocks** until the user approves on a review card — choosing "Keep editing" returns their feedback to the model as an error. With no `userQuestions` service, or a caller that is not a live root agent, the create is refused rather than allowed. A create without `template_id` starts a new template; with `template_id` it appends a version and leaves earlier versions intact. Validation rejects empty task lists, duplicate ids, unknown or self dependencies, cycles, and any provider/preset combination this host cannot run.
+`sop_template` — `preview` / `create` / `list` / `get` / `update` / `archive` / `unarchive`. `preview` and `create` take the template as one YAML `document`; `list`, `get`, `create`, `update`, `archive`, and `unarchive` return templates as YAML. A draft document is snake_case `template_id` (present to append, omitted for a new template), `name`, optional `description`, optional `defaults`, and `tasks` — the same document the Config tab copies; a full template document from `get` or a file (`current_version` plus `versions`) is accepted too and its current version supplies the draft. **Authoring is two steps**: `preview` only validates and writes nothing, returning every `violation` at once (path-qualified, e.g. `tasks[2].depends_on[0]: unknown task "reserch" (did you mean "research"?)`), non-blocking `warnings`, and a rendered `markdown` summary; `create` re-validates the same document, then **blocks** until the user approves on a review card — choosing "Keep editing" returns their feedback to the model as an error. With no `userQuestions` service, or a caller that is not a live root agent, the create is refused rather than allowed. A document without `template_id` starts a new template; with `template_id` it appends a version and leaves earlier versions intact. Validation rejects malformed YAML, empty task lists, duplicate ids, unknown or self dependencies, cycles, and any provider/preset combination this host cannot run.
 
 The catalog is manageable without leaving the conversation:
 
@@ -401,7 +453,7 @@ The bundle registers one model-invocable skill named `sop` (`dsh-sop/skill`), th
 
 ## State
 
-Templates are one YAML file per template under the configured directory (`$DSH_HOME/sops` by default), so they survive Sessions and are shared by every Session on the host. A file carries every version with the same authored fields the tool accepts. Reads are uncached: a hand edit takes effect on the next catalog access, and changing an existing version in place does not bump its number. On first start with an empty YAML directory, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported and renamed `.migrated`. A malformed file is reported in the host log and omitted from the catalog until fixed. Deleting the YAML directory clears every template — including archived ones, which is the one operation archiving cannot undo.
+Templates are one YAML file per template under the configured directory (`$DSH_HOME/sops` by default), so they survive Sessions and are shared by every Session on the host. A file carries the full template document — `template_id`, `name`, `description`, `current_version`, `versions` — with the same authored fields the tool accepts, so the file can be copied straight back into `preview`/`create`. Reads are uncached: a hand edit takes effect on the next catalog access, and changing an existing version in place does not bump its number. On first start with an empty YAML directory, the legacy `$DSH_HOME/storages/dsh_sop_templates.json` is imported and renamed `.migrated`; an existing file that still spells the template id `id` is rewritten once with `template_id`. A malformed file is reported in the host log and omitted from the catalog until fixed. Deleting the YAML directory clears every template — including archived ones, which is the one operation archiving cannot undo.
 
 A run records its **resolved per-task configuration** in its own `plugin:dsh-sop/run` record, so the run stays reproducible from its own log even after the template gains a newer version with different routing. It records the **resolved retry policy** the same way: raising or removing a policy in a later version cannot rewrite what an earlier run actually did, and the run detail's Retry column reads that record rather than re-deriving it. A task that authored no policy has no entry, which is also how rows written before the policy existed read — both mean "tried once".
 
@@ -411,11 +463,11 @@ Runs are appended to the owning Session's log as `plugin:dsh-sop/run`, `/task`, 
 
 The package ships a browser half (`exports["./client"]`, declared through `dsh.client`), so `dsh web` picks it up with no change to the harness or the profile's patch. There are two surfaces: a **SOPs page** for the host-wide catalog, and **Session surfaces** for the runs of one conversation.
 
-![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run, the catalog is read-only, and a template YAML file opens in the system editor](docs/diagrams/surfaces.en.svg)
+![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run, and template YAML can be edited online as new versions or opened in the system editor](docs/diagrams/surfaces.en.svg)
 
 ### The SOPs page
 
-A first-class main panel (sidebar icon, order 20, beside the host's own global panels), read-only, with two tabs:
+A first-class main panel (sidebar icon, order 20, beside the host's own global panels) that is mostly a read-only catalog, with three tabs (Templates, Instances, Sessions):
 
 **Templates** — one card per template: name, id, description, current version, task count, version count, and a small strip of its nodes. Clicking a card opens the template:
 
@@ -423,11 +475,12 @@ A first-class main panel (sidebar icon, order 20, beside the host's own global p
 - three views of that version: its **DAG** (see below), its **Config** tab, and a **Changes** tab diffing two versions;
 - a task table: id, dependencies, expected output, and any per-task provider or model;
 - every run of that template, with status, progress, start time, elapsed time, and a jump to the owning Session;
+- the template's **Config** tab, where the YAML can be edited online: saving appends a new version, advances the version number, and keeps earlier versions;
 - the template's YAML file: its absolute path plus copy, edit, and reveal actions. Editing an existing version there changes it in place without bumping the version number.
 
 The **Config** tab is the answer to "what is this SOP actually configured to do, and where does each value come from":
 
-- the version as a **copyable YAML document** — the same shape `sop_template` accepts, so it can be edited and appended as a new version;
+- the version as an **editable YAML document** — the same shape `sop_template` accepts; saving appends it as a new version, and it can also be copied to the agent or appended that way;
 - an **effective per-node table**: for every node, each runtime field's resolved value and a tag naming the layer that supplied it (`plugin default`, `template`, `task`);
 - a **retry section**: each node's effective attempt budget and wait, the layer it came from, and the host's ceiling beside it, so a shortened policy is visible rather than surprising;
 - the **resolution order** spelled out, so the cascade is not folklore.
@@ -443,7 +496,7 @@ The **Changes** tab answers "what did appending this version change?". Two picke
 Clicking a run opens it:
 
 - status, progress, elapsed time, session id;
-- the **run DAG**, each node coloured and glyph-marked by its live state;
+- the **run DAG**, each node coloured and glyph-marked by its live state and carrying its elapsed run time (updated every second while running);
 - a task table with each task's **runtime** (the provider and the model, preset, and knobs it actually started with), its **retry policy** as the run resolved it, its dependencies, error, and recorded output behind a disclosure; a task that took more than one attempt, or that a resumed run carried over, says so beside its status, and the attempt count names the budget when the run recorded one (`attempt 2 of 3`) and omits it when it did not;
 - a **task detail** for any node you select on the graph: its status, attempts, duration and start time, the child Session that ran it (clickable), the runtime it started with, the instruction and expected output from the template version, its dependencies as links to the sibling tasks, and its recorded output or error. A failed task also shows its failure kind, whether it was retryable, and what caused it — the underlying task when it is a `CASCADE`, the last attempt when it is a `LOOP`;
 - the run's `params` as JSON.
@@ -458,6 +511,7 @@ Both a template version and a run are drawn as a layered dependency graph:
 
 - **Layered layout** — roots on the first level, every edge pointing to a later level, so the picture reads left-to-right (or top-to-bottom) with no crossings inside a level. Fan-out and fan-in both render.
 - **State is never colour alone** — every node carries a glyph (`○` pending, `◐` running, `●` done, `✕` failed, `⤼` skipped) and its localized label. Edges take the running style (a moving dash) when their target is in flight.
+- **Node elapsed time** — every started node of a run graph shows its span, ticking while the node runs. A template or draft graph has no run state, so it shows none.
 - **Toolbar** — flip between horizontal and vertical layout, zoom in/out (35 %–180 %), reset, fullscreen, and export the graph as a PNG.
 - **Instance frames** — a spliced template's nodes sit inside a dashed frame labelled with the reference path (`check → fact-check · v2`). The frame is a reading aid for reuse, not a scheduling boundary: the run is one flat task graph.
 - **Node detail** — clicking a node opens a side panel with its id, state, dependencies, instruction, output or error. In a run detail the same click highlights the task's table row.
@@ -487,8 +541,9 @@ One prefix carries every route, registered on the Web carrier for the plugin's l
 | `GET /api/dsh-sop/preview/{sessionId}` | the draft that Session's open confirmation is showing, or `null` |
 | `POST /api/dsh-sop/templates/{id}/open` | hand that template's YAML file to the system's default text editor |
 | `POST /api/dsh-sop/templates/{id}/reveal` | reveal that YAML file in the file manager |
+| `POST /api/dsh-sop/templates/{id}/versions` | validate an edited YAML document and append it as a new version of that template |
 
-Requests are authenticated exactly like every other `/api` route. No route edits template data: creating a template and starting, polling, or aborting a run stay on the agent tools, which carry the calling Agent the run belongs to — so no browser surface can start work in someone else's Session. The two POST routes only open the file selected by the template id; they accept no path from the browser and write nothing to the catalog.
+Requests are authenticated exactly like every other `/api` route. The `versions` route is the only one that writes template data: it takes the edited YAML document for the template id, validates it, and appends a new version without rewriting an old one. Creating a template and starting, polling, or aborting a run stay on the agent tools, which carry the calling Agent the run belongs to — so no browser surface can start work in someone else's Session. The `open` and `reveal` routes only open the file selected by the template id; they accept no path from the browser and write nothing to the catalog.
 
 Task titles come from the first line of a task's `do` (capped at 120 code units) and task edges from its `depends_on`, both written before the first task runs, so a run draws its whole graph from the moment it starts. Rows recorded before edges were written appear as edgeless nodes.
 
@@ -565,14 +620,15 @@ All three were found by measurement; keep them when changing this code:
 
 ## Known limitations
 
+- The neutral **SOP Graph Protocol v1** is specified in [docs/protocol/sop-graph-v1.md](docs/protocol/sop-graph-v1.md) ([简体中文](docs/protocol/sop-graph-v1.zh.md)), with a [JSON Schema](docs/protocol/sop-graph-v1.schema.json) and [ADR 0014](docs/adr/0014-the-sop-graph-protocol-is-neutral.md). dsh-sop is one implementation, split into [design-time](docs/implementation/design-time.md) and [runtime](docs/implementation/runtime.md) (both also in Chinese under `docs/implementation/`). The plugin still speaks the legacy `tasks`/`depends_on` vocabulary described below; migrating it to the protocol is pending. A **v2 draft** for node packages and conditional edges is at [docs/protocol/sop-graph-v2.md](docs/protocol/sop-graph-v2.md) ([简体中文](docs/protocol/sop-graph-v2.zh.md)) with a [schema](docs/protocol/sop-graph-v2.schema.json); it does not change v1. Version 2 makes a node definition an immutable node package: a fixed `(id, version)`, named ports and routes, and exact dependencies on other node packages. A graph pins versions through node instances, and package dependencies are not graph edges. Conditional edges cover node routes, edge activation, settlement outcomes, and data bindings. Independent sessions, acceptance, and version proposal or promotion remain implementation concerns and are not protocol members. Worked edge scenarios are in [docs/protocol/examples/v2/scenarios/](docs/protocol/examples/v2/scenarios/README.md), and where dsh-sop defines a node's actual behavior is documented in [docs/implementation/node-definitions.md](docs/implementation/node-definitions.md).
 - No token/cost budgets or circuit breakers, no pause/resume, and no conditional routing. Check nodes provide **declared** output validation and automatic send-back, not a general evaluator: the judgement comes from a template's rubric or command, and the route comes from the authored cause→target. Retry is opt-in and bounded: without an authored `retry` policy a task is tried once, and a task that uses up its attempts skips its transitive dependents. See the capability comparison above for the full gap against harness_framework.
 - A retried attempt starts a **fresh child Session**, so it cannot build on what the failed attempt did. A node that must recover work in place has to be split into two tasks.
 - A template reference takes **no arguments of its own**: every spliced instance shares the run's `params`. Two uses that need different inputs must get them from different upstream tasks, or be separate runs. A reference also has no unit-level retry or gate — the referenced tasks keep their own.
-- The expanded graph is **static**: a task's instruction may adapt to its input, but the graph cannot take a different shape based on content.
+- The expanded graph is **static except for `foreach`**: a task's instruction may adapt to its input, and a fan-out expands a fixed referenced template once per runtime item, but the graph cannot take a different structure based on content.
 - Tasks execute as child Sessions of the calling agent's root, with `delivery: 'caller'`: no completion notification reaches the model, so progress is poll-only.
 - - An archived template is out of the working set: `sop_run` `start` and `sop_template` `create` both fail with `SOP_TEMPLATE_ARCHIVED` until it is unarchived. Runs recorded before the archive keep their history and stay readable.
 - A run that was still `running` when the process stopped reads back as `interrupted` from the tools. It never resumes on its own; `abort` — or, at startup, the catalog repair — closes it by recording the remaining tasks as skipped and the run as `aborted`, and those tasks carry a `CASCADE` envelope so a stopped run has the same failure vocabulary as a failed one. The Session panel reads the projection, which carries no liveness, so such a run keeps showing as running there until `abort` records the terminal state.
-- The catalog surfaces are **read-only**: they show runs and task output but have no abort control and no way to edit a task in the page. The exceptions are the review card's **Create** button, which approves a template the agent already drafted (it cannot compose one), and the template header's actions to open or reveal the YAML file, which hand the definition to an external editor — a manual edit there does not bump the version number.
+- The catalog surfaces are **read-only for runs**: they show runs and task output but have no abort control and no way to edit a task in the page. The exceptions are the Config tab's online YAML edit, which appends a new version without rewriting an old one, the review card's **Create** button, which approves a template the agent already drafted (it cannot compose one), and the template header's actions to open or reveal the YAML file, which hand the definition to an external editor — a manual edit there still does not bump the version number.
 - A task's child Session is **not in the workspace sidebar**, by DSH's rule rather than this plugin's choice: every subagent Session carries `origin: 'subagent'`, and the workspace sidebar filters those out by origin. To read a node's full conversation, use the **Sessions** tab of the SOPs page (the child Sessions grouped by Workspace, opened in the main column), the child-session link on the task detail, or **Open beside the graph** on a task row in the right-sidebar panel — that one adds a second pane to the same right sidebar, so the run's graph stays in view. The main-column button switches the sidebar to whatever Session the child belongs to, so use the panel entry when you want to keep reading the graph.
 - Nodes on an external provider (`acp`, `codex`, `claude-code`) have **no local Session**: the task runs outside this host and records no child Session, so the link never appears on the task detail. That is not a missing record — that execution model has no conversation to open.
 - The review card is the user-questions composer's, not this plugin's: the plugin only adds the **View graph** entry beside it, which is hidden on reviews another domain raised.
@@ -592,10 +648,13 @@ pnpm install
 pnpm build       # tsc (host) + esbuild (browser bundle)
 pnpm typecheck   # host, client, and test programs
 pnpm test        # vitest: scheduler, catalog, routes, DAG layout, wire parsing, and rendered pages
+pnpm smoke       # real DSH boot: entry schema, inject, and startup warning check (needs dsh on PATH)
 pnpm test:ui     # a real browser: the page scrolls, the phone restacks, touch targets grow
 ```
 
 The test suite mounts the pages in jsdom and asserts on the DOM, so a change that breaks the graph or the copy fails a test rather than only a screenshot. `tests/render.spec.tsx` and `tests/pages.spec.tsx` stub the UI primitives package (it imports CSS modules and peer packages Node cannot load) and assert on structure and localized copy.
+
+`pnpm smoke` covers the loader boundary the unit tests bypass: it builds the checkout, boots a temporary profile through the installed `dsh` CLI with an isolated `DSH_HOME`, asserts that the `sop` and `sop-tools` entries resolve to config schemas, and fails when real startup reports an inactive plugin. A missing default export or a broken `Config` can pass a direct module import and still fail here. Put `dsh` on `PATH` or set `DSH_BIN` to its path.
 
 Layout cannot be asserted there: vitest stubs every stylesheet, and jsdom does not lay anything out. `pnpm test:ui` covers that half — it builds `tests/ui/harness.tsx`, mounts the real page inside a frame that clips exactly like the Host's, and measures it in Chrome through `puppeteer-core` (system Chrome; `CHROME_PATH` overrides). It skips with a message, never silently, when the browser or the package is missing. The contract it guards is `docs/adr/0010-the-page-owns-its-scroll.md`; the report that led to it is `issue/0001-the-page-could-not-scroll-on-a-phone.md`.
 

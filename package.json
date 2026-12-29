@@ -1,9 +1,9 @@
 {
   "name": "dsh-sop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "packageManager": "pnpm@11.28.5",
-  "description": "Durable DAG orchestration for deepseek-harness: versioned SOP templates executed as subagents, with session-backed run state",
+  "description": "Durable SOPs for deepseek-harness: protocol graphs, immutable node definitions, main-session node execution, authoritative run records, and gate/check/foreach semantics",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -59,8 +59,10 @@
     "build": "tsc -p tsconfig.json && node scripts/build-client.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json && tsc -p tsconfig.test.json",
     "test": "vitest run",
+    "smoke": "pnpm build && node scripts/smoke-boot.mjs",
     "test:ui": "node scripts/ui-check.mjs",
-    "migrate-storage": "node scripts/migrate-storage.mjs"
+    "migrate-storage": "node scripts/migrate-storage.mjs",
+    "migrate-templates": "node scripts/migrate-templates-v2.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1",

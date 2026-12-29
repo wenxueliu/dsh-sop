@@ -1,22 +1,31 @@
 /**
  * Template catalog tab: every versioned DAG template on this host.
  *
- * A template is a named, versioned task graph. The index states one line per
- * template — its current issue, how many nodes and generations the plan has —
+ * A template is a named, versioned node graph. The index states one line per
+ * template — its current issue, how many nodes and levels the graph has —
  * and opening a row draws that version as a sheet.
  * @module dsh-sop/client/TemplatesView
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { stringify as stringifyYaml } from 'yaml'
 import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { fetchTemplateDetail, fetchTemplates, openTemplateFile } from './catalog.ts'
+import { fetchTemplateDetail, fetchTemplates, openTemplateFile, saveTemplateVersion } from './catalog.ts'
 import type { Translate } from './contract.ts'
 import { ConfigView } from './ConfigView.tsx'
 import { DagGraph } from './DagGraph.tsx'
 import { DiffView } from './DiffView.tsx'
-import type { DagGraphTask } from './DagGraph.tsx'
 import { fill } from './locales.ts'
-import type { IndexedRunView, TemplateSummaryView, TemplateVersionView } from './wire.ts'
+import { definitionKey, definitionMapOf, graphLevels, incomingByNode, templateVersionDagTasks } from './template-graph.ts'
+import type {
+  IndexedRunView,
+  NodeDefinitionView,
+  TemplateGraphNodeView,
+  TemplateGraphView,
+  TemplateNodeConfigView,
+  TemplateSummaryView,
+  TemplateVersionView,
+} from './wire.ts'
 import { EmptyState, Notice, PageFrame, StatusMark, elapsed, levelsOf, ordinal, progressOf, runStatusLabel, when } from './ui.tsx'
 
 /** Props of the templates tab. */
@@ -142,7 +151,7 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
                 <th scope="col" className="dsh-sop-indexNo">{t('templates.colSheet')}</th>
                 <th scope="col">{t('templates.colTemplate')}</th>
                 <th scope="col" className="dsh-sop-colNum">{t('templates.colCurrent')}</th>
-                <th scope="col" className="dsh-sop-colNum">{t('templates.colTasks')}</th>
+                <th scope="col" className="dsh-sop-colNum">{t('templates.colNodes')}</th>
                 <th scope="col" className="dsh-sop-colNum">{t('templates.colLevels')}</th>
               </tr>
             </thead>
@@ -150,7 +159,9 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
               {templates.map((template, index) => {
                 const version = template.versions.find(item => item.version === template.currentVersion)
                   ?? template.versions[template.versions.length - 1]
+                const graph = version?.graph
                 const tasks = version?.tasks ?? []
+                const nodeCount = graph?.nodes.length ?? tasks.length
                 return (
                   <tr key={template.id}>
                     <td className="dsh-sop-indexNo dsh-sop-mono">{ordinal(index)}</td>
@@ -167,8 +178,8 @@ export function TemplatesView({ t, locale, openRun, openSession, initialTemplate
                       </button>
                     </td>
                     <td className="dsh-sop-mono dsh-sop-colNum">{fill(t('templates.version'), { version: template.currentVersion })}</td>
-                    <td className="dsh-sop-mono dsh-sop-colNum">{tasks.length}</td>
-                    <td className="dsh-sop-mono dsh-sop-colNum">{levelsOf(tasks)}</td>
+                    <td className="dsh-sop-mono dsh-sop-colNum">{nodeCount}</td>
+                    <td className="dsh-sop-mono dsh-sop-colNum">{graph === undefined ? levelsOf(tasks) : graphLevels(graph)}</td>
                   </tr>
                 )
               })}
@@ -268,9 +279,11 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
   const current = version ?? template.currentVersion
   const selectedVersion = template.versions.find(item => item.version === current)
     ?? template.versions[template.versions.length - 1]
-  const graphTasks = templateGraph(selectedVersion)
-  const agents = new Set<string>()
-  for (const task of selectedVersion?.tasks ?? []) if (task.agent !== undefined) agents.add(task.agent)
+  const graph = selectedVersion?.graph
+  const definitionMap = definitionMapOf(selectedVersion)
+  const graphNodes = templateVersionDagTasks(selectedVersion, t)
+  const nodeCount = graph?.nodes.length ?? selectedVersion?.tasks.length ?? 0
+  const edgeCount = graph?.edges.length ?? 0
 
   const openFile = async (mode: 'edit' | 'reveal') => {
     setFileNote(undefined)
@@ -287,6 +300,12 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
     void clipboard.writeText(template.file).then(() => {
       setFileNote(t('templates.pathCopied'))
     }).catch(() => undefined)
+  }
+  const saveVersion = async (document: string) => {
+    const saved = await saveTemplateVersion(template.id, document)
+    setState(previous => previous.status === 'ready' ? { ...previous, template: saved } : previous)
+    setVersion(saved.currentVersion)
+    return saved
   }
 
   return (
@@ -349,13 +368,25 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
           </dd>
         </div>
         <div>
-          <dt>{t('templates.taskTitle')}</dt>
-          <dd className="dsh-sop-mono">{selectedVersion?.tasks.length ?? 0}</dd>
+          <dt>{t('templates.nodeTitle')}</dt>
+          <dd className="dsh-sop-mono">{nodeCount}</dd>
+        </div>
+        <div>
+          <dt>{t('templates.edgeTitle')}</dt>
+          <dd className="dsh-sop-mono">{edgeCount}</dd>
         </div>
         <div>
           <dt>{t('templates.colLevels')}</dt>
-          <dd className="dsh-sop-mono">{levelsOf(selectedVersion?.tasks ?? [])}</dd>
+          <dd className="dsh-sop-mono">{graph === undefined ? levelsOf(selectedVersion?.tasks ?? []) : graphLevels(graph)}</dd>
         </div>
+        {graph === undefined
+          ? null
+          : (
+            <div>
+              <dt>{t('templates.definitionTitle')}</dt>
+              <dd className="dsh-sop-mono">{selectedVersion?.definitions?.length ?? 0}</dd>
+            </div>
+          )}
         <div>
           <dt>{t('templates.runsTitle')}</dt>
           <dd className="dsh-sop-mono">{runs.length}</dd>
@@ -395,15 +426,10 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
       {view === 'graph'
         ? (
           <DagGraph
-            tasks={graphTasks}
+            tasks={graphNodes}
             t={t}
             exportName={`${template.id}-v${String(current)}`}
-            note={(
-              <span className="dsh-sop-dagNote">
-                {t('templates.graphHint')}
-                {agents.size === 0 ? '' : ` ${[...agents].join(', ')}`}
-              </span>
-            )}
+            note={<span className="dsh-sop-dagNote">{t('templates.graphHint')}</span>}
           />
         )
         : view === 'config'
@@ -415,51 +441,20 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
               defaultProvider={defaultProvider}
               maxTaskAttempts={maxTaskAttempts}
               maxRetryBackoffMs={maxRetryBackoffMs}
+              onSave={saveVersion}
             />
           )
           : <DiffView t={t} versions={template.versions} current={current} />}
 
-      <section className="dsh-sop-section">
-        <header className="dsh-sop-sectionHead">
-          <h2 className="dsh-sop-sectionTitle">{t('templates.taskTitle')}</h2>
-        </header>
-        <div className="dsh-sop-tableWrap">
-          <table className="dsh-sop-table">
-            <thead>
-              <tr>
-                <th scope="col">ID</th>
-                <th scope="col">{t('dag.dependsOn')}</th>
-                <th scope="col">{t('task.output')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(selectedVersion?.tasks ?? []).map(task => (
-                <tr key={task.id}>
-                  <td className="dsh-sop-mono" data-label="ID">{task.id}</td>
-                  <td className="dsh-sop-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
-                  <td className="dsh-sop-cellText" data-label={t('task.output')}>
-                    {task.subSop === undefined
-                      ? task.output ?? task.do ?? ''
-                      : (
-                        <span className="dsh-sop-reference">
-                          <span className="dsh-sop-mono">{task.subSop.templateId}</span>
-                          {' '}
-                          <span className="dsh-sop-tag">
-                            {task.subSop.version === undefined
-                              ? t('task.subSopCurrent')
-                              : fill(t('task.subSopVersion'), { version: task.subSop.version })}
-                          </span>
-                        </span>
-                      )}
-                    {task.agent === undefined ? null : <span className="dsh-sop-tag">{task.agent}</span>}
-                    {task.model === undefined ? null : <span className="dsh-sop-tag">{task.model}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {graph === undefined
+        ? <LegacyTaskSection t={t} tasks={selectedVersion?.tasks ?? []} />
+        : (
+          <>
+            <NodeSection t={t} graph={graph} definitions={definitionMap} />
+            <EdgeSection t={t} graph={graph} />
+            <DefinitionSection t={t} definitions={selectedVersion?.definitions ?? []} />
+          </>
+        )}
 
       <section className="dsh-sop-section">
         <header className="dsh-sop-sectionHead">
@@ -517,27 +512,234 @@ function TemplateDetailView({ t, locale, templateId, onBack, openRun, openSessio
   )
 }
 
-/**
- * Turn one template version into graph nodes.
- * @param version - the version, when the template has one.
- * @returns nodes with their authored edges and a subtitle naming their output.
- */
-function templateGraph(version: TemplateVersionView | undefined): DagGraphTask[] {
-  if (version === undefined) return []
-  return version.tasks.map(task => {
-    // A template has no run state, so the state line already reads "Pending";
-    // the second line names the authored routing, and falls back to the edges.
-    const reference = task.subSop
-    const routing = reference === undefined
-      ? [task.agent, task.model].filter((value): value is string => value !== undefined).join(' · ')
-      : `splices ${reference.templateId}${reference.version === undefined ? '' : ` v${String(reference.version)}`}`
-    return {
-      id: task.id,
-      status: 'pending',
-      dependsOn: task.dependsOn,
-      ...routing === '' ? {} : { subtitle: routing },
-      detail: reference === undefined ? task.do : `Splices ${reference.templateId} into this template when a run starts.`,
-      instruction: reference === undefined ? task.output ?? (task.do ?? '').split('\n', 1)[0] : reference.templateId,
-    }
-  })
+/** One node's authored configuration as compact tags. */
+function configTags(node: TemplateGraphNodeView, t: Translate): string[] {
+  const config: TemplateNodeConfigView | undefined = node.config
+  if (config === undefined) return []
+  const tags: string[] = []
+  if (config.human === true) tags.push(t('templates.nodeHumanGate'))
+  if (config.retry?.maxAttempts !== undefined) {
+    tags.push(fill(t('templates.nodeRetry'), { n: config.retry.maxAttempts }))
+  }
+  for (const [name, value] of [
+    ['provider', config.provider],
+    ['agent', config.agent],
+    ['model', config.model],
+    ['reasoning_effort', config.reasoningEffort],
+    ['max_tokens', config.maxTokens],
+    ['agent_preset', config.agentPreset],
+    ['repair_budget', config.repairBudget],
+    ['check_parallelism', config.checkParallelism],
+    ['check_timeout_ms', config.checkTimeoutMs],
+  ] as const) {
+    if (value !== undefined) tags.push(`${name}=${String(value)}`)
+  }
+  if (config.failureRoutes !== undefined && config.failureRoutes.length > 0) {
+    tags.push(`failure_routes=${config.failureRoutes.map(route => route.id).join(',')}`)
+  }
+  return tags
+}
+
+/** One node's authored configuration cell. */
+function NodeConfigCell({ node, t }: { node: TemplateGraphNodeView; t: Translate }) {
+  const tags = configTags(node, t)
+  return tags.length === 0
+    ? <span className="dsh-sop-configUnset">∅</span>
+    : (
+      <span className="dsh-sop-reference">
+        {tags.map(tag => <span key={tag} className="dsh-sop-tag">{tag}</span>)}
+      </span>
+    )
+}
+
+/** The authored graph nodes, without run state. */
+function NodeSection({
+  t,
+  graph,
+  definitions,
+}: {
+  t: Translate
+  graph: TemplateGraphView
+  definitions: ReadonlyMap<string, NodeDefinitionView>
+}) {
+  const incoming = incomingByNode(graph)
+  return (
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{t('templates.nodeTitle')}</h2>
+      </header>
+      <div className="dsh-sop-tableWrap">
+        <table className="dsh-sop-table">
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">{t('templates.nodeDefinition')}</th>
+              <th scope="col">{t('templates.nodeKind')}</th>
+              <th scope="col">{t('templates.nodeUpstream')}</th>
+              <th scope="col">{t('templates.nodeConfig')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {graph.nodes.map(node => {
+              const definition = definitions.get(definitionKey(node.definition))
+              const upstream = incoming.get(node.id) ?? []
+              return (
+                <tr key={node.id}>
+                  <td className="dsh-sop-mono" data-label="ID">{node.id}</td>
+                  <td className="dsh-sop-mono dsh-sop-cellText" data-label={t('templates.nodeDefinition')}>
+                    {node.definition.id}@{String(node.definition.version)}
+                  </td>
+                  <td className="dsh-sop-cellText" data-label={t('templates.nodeKind')}>
+                    {definition === undefined
+                      ? (
+                        <span className="dsh-sop-tag">
+                          {fill(t('templates.definitionMissing'), {
+                            id: node.definition.id,
+                            version: node.definition.version,
+                          })}
+                        </span>
+                      )
+                      : t(`templates.kind.${definition.spec.kind}`)}
+                  </td>
+                  <td className="dsh-sop-mono" data-label={t('templates.nodeUpstream')}>
+                    {upstream.length === 0 ? '∅' : upstream.join(', ')}
+                  </td>
+                  <td className="dsh-sop-cellText" data-label={t('templates.nodeConfig')}>
+                    <NodeConfigCell node={node} t={t} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** One edge's activation rule, in the page's words. */
+function activationText(edge: TemplateGraphView['edges'][number], t: Translate): string {
+  const parts: string[] = []
+  const outcomes = edge.activation?.outcomes ?? []
+  const routes = edge.activation?.routes ?? []
+  if (outcomes.length > 0) parts.push(fill(t('templates.edgeOutcomes'), { value: outcomes.join(', ') }))
+  if (routes.length > 0) parts.push(fill(t('templates.edgeRoutes'), { value: routes.join(', ') }))
+  return parts.length === 0 ? t('templates.edgeDefaultActivation') : parts.join(' · ')
+}
+
+/** The authored edges between graph nodes. */
+function EdgeSection({ t, graph }: { t: Translate; graph: TemplateGraphView }) {
+  return (
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{t('templates.edgeTitle')}</h2>
+      </header>
+      {graph.edges.length === 0
+        ? <p className="dsh-sop-pageNote">{t('dag.empty')}</p>
+        : (
+          <div className="dsh-sop-tableWrap">
+            <table className="dsh-sop-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('templates.edgeFrom')}</th>
+                  <th scope="col">{t('templates.edgeTo')}</th>
+                  <th scope="col">{t('templates.edgeActivation')}</th>
+                  <th scope="col">{t('templates.edgeBindings')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {graph.edges.map((edge, index) => (
+                  <tr key={`${edge.from}->${edge.to}:${String(index)}`}>
+                    <td className="dsh-sop-mono" data-label={t('templates.edgeFrom')}>{edge.from}</td>
+                    <td className="dsh-sop-mono" data-label={t('templates.edgeTo')}>{edge.to}</td>
+                    <td className="dsh-sop-cellText" data-label={t('templates.edgeActivation')}>
+                      {activationText(edge, t)}
+                    </td>
+                    <td className="dsh-sop-mono dsh-sop-cellText" data-label={t('templates.edgeBindings')}>
+                      {edge.bindings === undefined || edge.bindings.length === 0
+                        ? '∅'
+                        : edge.bindings.map(binding => `${binding.output} → ${binding.input}`).join(', ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </section>
+  )
+}
+
+/** The immutable node definitions this version pins. */
+function DefinitionSection({ t, definitions }: { t: Translate; definitions: readonly NodeDefinitionView[] }) {
+  if (definitions.length === 0) return null
+  return (
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{t('templates.definitionTitle')}</h2>
+      </header>
+      <ul className="dsh-sop-diffList">
+        {definitions.map(definition => (
+          <li key={definitionKey(definition)} className="dsh-sop-diffItem">
+            <details className="dsh-sop-diffDisclosure">
+              <summary className="dsh-sop-diffItemHead">
+                <span className="dsh-sop-mono">{definition.id}@{String(definition.version)}</span>
+                <span className="dsh-sop-tag">{t(`templates.kind.${definition.spec.kind}`)}</span>
+              </summary>
+              <pre className="dsh-sop-pre dsh-sop-configRaw">
+                {stringifyYaml(definition, { lineWidth: 0 })}
+              </pre>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The old task-shaped table, kept for a Host that has not sent graph data yet. */
+function LegacyTaskSection({ t, tasks }: { t: Translate; tasks: TemplateVersionView['tasks'] }) {
+  return (
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{t('templates.nodeTitle')}</h2>
+      </header>
+      <div className="dsh-sop-tableWrap">
+        <table className="dsh-sop-table">
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">{t('dag.dependsOn')}</th>
+              <th scope="col">{t('task.output')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.map(task => (
+              <tr key={task.id}>
+                <td className="dsh-sop-mono" data-label="ID">{task.id}</td>
+                <td className="dsh-sop-mono" data-label={t('dag.dependsOn')}>{task.dependsOn.length === 0 ? '∅' : task.dependsOn.join(', ')}</td>
+                <td className="dsh-sop-cellText" data-label={t('task.output')}>
+                  {task.subSop === undefined
+                    ? task.output ?? task.do ?? ''
+                    : (
+                      <span className="dsh-sop-reference">
+                        <span className="dsh-sop-mono">{task.subSop.templateId}</span>
+                        {' '}
+                        <span className="dsh-sop-tag">
+                          {task.subSop.version === undefined
+                            ? t('task.subSopCurrent')
+                            : fill(t('task.subSopVersion'), { version: task.subSop.version })}
+                        </span>
+                      </span>
+                    )}
+                  {task.agent === undefined ? null : <span className="dsh-sop-tag">{task.agent}</span>}
+                  {task.model === undefined ? null : <span className="dsh-sop-tag">{task.model}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 }

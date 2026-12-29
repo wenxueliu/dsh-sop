@@ -1,97 +1,59 @@
 /**
- * HTTP surface for the browser half of the SOPs page: one catalog under
- * `/api/dsh-sop`, plus the two routes that hand a template's YAML file to the
- * host's native editor or file manager.
- *
- * No route edits catalog data. Creating a template and starting, polling, or
- * aborting a run stay on the agent tools, which carry the calling Agent the run
- * belongs to — so no browser surface can start work in someone else's Session.
- * The POST routes accept only a template id, never a path; the Host derives the
- * file from that id.
- *
- * The whole plugin owns **one** path prefix. A single `webServer` prefix route
- * dispatches every shape below it, which keeps the plugin's claim on the shared
- * `/api` tree to one entry: a second prefix or a set of overlapping prefixes
- * would fight the Connection transport's own `/api` handler over dispatch order.
+ * HTTP surface for the browser half of the SOPs page: template/run catalogs,
+ * template file open/reveal, online YAML append, and the Session's staged draft.
+ * Browser routes never start, cancel, or settle a run; those stay on tools
+ * carrying the calling Agent.
  * @module dsh-sop/http
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-// Registers the `ctx.webServer` Context member; imported for its declaration merge only.
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import type { SopService } from './index.ts'
+import type { SopService } from './service.ts'
 import { SopError } from './errors.ts'
-import type { StagedPreview } from './preview.ts'
-import { DEFAULT_RUN_PAGE } from './run-index.ts'
-import type { RunIndexRecord } from './run-index.ts'
-import type { TemplateView } from './types.ts'
+import { parseTemplateAuthoringDocument } from './template-authoring.ts'
 
 /** Every route owned by this plugin lives below this prefix. */
 export const API_PREFIX = '/api/dsh-sop'
-/** Run catalog: every indexed run, newest first; `/{id}` for one run. */
+/** Run catalog. */
 export const RUNS_ROUTE = `${API_PREFIX}/runs`
-/** Template catalog: every template version; `/{id}` for one template. */
+/** Template catalog. */
 export const TEMPLATES_ROUTE = `${API_PREFIX}/templates`
-/** The draft one Session's blocking confirmation is showing; `/{sessionId}`. */
+/** The draft one Session's confirmation is showing. */
 export const PREVIEW_ROUTE = `${API_PREFIX}/preview`
 
-/** One listed run, as the browser consumes it. */
-export interface RunsPayload {
-  runs: RunIndexRecord[]
-}
-
-/** One listed template. */
-export interface TemplatesPayload {
-  templates: TemplateView[]
-}
+/** One run view as the browser reads it. */
+export type BrowserRun = Record<string, unknown>
+/** One template document as the browser reads it. */
+export type BrowserTemplate = Record<string, unknown>
 
 /** Everything one template detail view needs. */
 export interface TemplateDetailPayload {
-  template: TemplateView
-  /** Runs of this template, newest first. */
-  runs: RunIndexRecord[]
-  /** The plugin's own defaults, so the page can resolve a task with no override. */
+  template: BrowserTemplate
+  runs: BrowserRun[]
   defaults: {
     defaultProvider: string
-    /** The host's ceiling on a template's retry policy. */
     maxTaskAttempts: number
-    /** The host's cap on a single backoff, in milliseconds. */
     maxRetryBackoffMs: number
-    /** Whether the host can open the template's YAML file natively. */
+    maxConcurrentTasks: number
+    maxCheckRepairs: number
     canOpenFile: boolean
   }
 }
 
-/** Everything one run detail view needs. */
-export interface RunDetailPayload {
-  run: RunIndexRecord
-}
-
 /** The draft under review by one Session's blocking confirmation. */
 export interface PreviewPayload {
-  preview: StagedPreview | null
+  preview: Record<string, unknown> | null
 }
 
-/** Headers every catalog answer carries: never cache a live catalog. */
 const NO_STORE: Readonly<Record<string, string>> = Object.freeze({
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
 })
 
-/**
- * @param body - JSON-serializable payload.
- * @param status - HTTP status.
- * @returns a JSON response with the catalog caching policy.
- */
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: NO_STORE })
 }
 
-/**
- * Decode one path segment.
- * @param raw - the still-encoded segment.
- * @returns the decoded segment; a malformed escape yields the raw text.
- */
 function decodeSegment(raw: string): string {
   try {
     return decodeURIComponent(raw)
@@ -100,39 +62,21 @@ function decodeSegment(raw: string): string {
   }
 }
 
-/**
- * Read the numeric `limit` query parameter.
- * @param url - the request URL.
- * @param fallback - value used when `limit` is absent or not a number.
- * @returns an integer; the caller clamps it.
- */
 function limitOf(url: URL, fallback: number): number {
   const raw = url.searchParams.get('limit')
   const parsed = raw === null ? Number.NaN : Number(raw)
   return Number.isFinite(parsed) ? Math.trunc(parsed) : fallback
 }
 
-/**
- * Split the path below the plugin prefix into decoded segments.
- * @param pathname - request pathname.
- * @returns the segments, ignoring a trailing slash; empty for the bare prefix.
- */
 function segmentsBelow(pathname: string): string[] {
   const rest = pathname.slice(API_PREFIX.length).replace(/^\/+|\/+$/gu, '')
   return rest === '' ? [] : rest.split('/').map(decodeSegment)
 }
 
-/**
- * Answer one catalog request. Exported for the route test, which drives it
- * directly instead of standing up a Web carrier.
- * @param sops - the service holding templates and the run catalog.
- * @param request - the incoming request.
- * @returns the JSON answer, or a 404/405 when the path or method is not one of ours.
- */
+/** Answer one catalog request. Exported so the route test can drive it directly. */
 export async function handleCatalogRequest(sops: SopService, request: Request): Promise<Response> {
   const url = new URL(request.url)
   const [collection, id, action, ...extra] = segmentsBelow(url.pathname)
-  // A nested path is not a record address; refuse it rather than guessing.
   if (extra.length > 0) return json({ error: 'not found' }, 404)
   if (collection === 'templates' && id !== undefined && (action === 'open' || action === 'reveal')) {
     if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405)
@@ -145,54 +89,78 @@ export async function handleCatalogRequest(sops: SopService, request: Request): 
       return json({ error: message }, status)
     }
   }
-  if (action !== undefined) return json({ error: 'not found' }, 404)
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return json({ error: 'method not allowed' }, 405)
+  if (collection === 'templates' && id !== undefined && action === 'versions') {
+    if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405)
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return json({ error: 'request body must be JSON' }, 400)
+    }
+    const document = typeof body === 'object' && body !== null && 'document' in body
+      ? (body as { document?: unknown }).document
+      : undefined
+    if (typeof document !== 'string' || document.trim() === '') {
+      return json({ error: 'document: provide the template YAML document as a non-empty string' }, 400)
+    }
+    const parsed = parseTemplateAuthoringDocument(document)
+    if (!parsed.ok) return json({ error: parsed.violations.join('; '), violations: parsed.violations }, 422)
+    const { templateId, ...input } = parsed.input
+    if (templateId !== undefined && templateId !== id) {
+      const violations = [`template_id: the document names template "${templateId}", not "${id}"`]
+      return json({ error: violations.join('; '), violations }, 422)
+    }
+    try {
+      await sops.saveTemplateDocument(id, { ...input, templateId: id })
+      const template = await sops.templateCard(id)
+      return json({ template })
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      const code = error instanceof SopError ? error.code : undefined
+      const violations = error instanceof SopError ? [...error.violations] : undefined
+      const status = code === 'SOP_TEMPLATE_NOT_FOUND'
+        ? 404
+        : code === 'SOP_TEMPLATE_ARCHIVED'
+          ? 409
+          : code === 'SOP_TEMPLATE_INVALID' || code === 'SOP_PROVIDER_UNAVAILABLE'
+            || code === 'SOP_CAPABILITY_UNAVAILABLE' || code === 'SOP_REFERENCE_INVALID'
+            ? 422
+            : 500
+      return json({ error: message, ...violations === undefined ? {} : { violations } }, status)
+    }
   }
+  if (action !== undefined) return json({ error: 'not found' }, 404)
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'method not allowed' }, 405)
 
   if (collection === 'runs') {
-    if (id === undefined) {
-      return json({ runs: sops.listIndexedRuns(limitOf(url, DEFAULT_RUN_PAGE)) } satisfies RunsPayload)
-    }
-    const run = sops.getIndexedRun(id)
+    if (id === undefined) return json({ runs: sops.listRunCards(limitOf(url, 500)) })
+    const run = sops.runCard(id)
     if (run === undefined) return json({ error: `unknown sop run "${id}"` }, 404)
-    // The row already names its template and version, which is all the detail
-    // view shows; shipping the whole template here would be dead weight.
-    return json({ run } satisfies RunDetailPayload)
+    return json({ run })
   }
 
   if (collection === 'templates') {
     if (id === undefined) {
-      // The page's search box and "show archived" toggle are local filters over
-      // one read, but the query reaches the Host too: a catalog can outgrow what
-      // a client should pull, and the filter is cheap on the side that owns it.
       const query = url.searchParams.get('q')
       const includeArchived = url.searchParams.get('archived')
-      return json({
-        templates: sops.listTemplates({
-          ...query === null || query.trim() === '' ? {} : { query },
-          ...includeArchived === null ? {} : { includeArchived: includeArchived === 'true' || includeArchived === '1' },
-        }),
-      } satisfies TemplatesPayload)
+      const templates = await sops.listTemplateCards({
+        ...query === null || query.trim() === '' ? {} : { query },
+        ...includeArchived === null ? {} : { includeArchived: includeArchived === 'true' || includeArchived === '1' },
+      })
+      return json({ templates })
     }
-    const template = (() => {
-      try {
-        return sops.findTemplate(id)
-      } catch (error: unknown) {
-        return error instanceof Error ? error : new Error(String(error))
-      }
-    })()
-    if (template instanceof Error) return json({ error: template.message }, 409)
+    const template = await sops.templateCard(id)
     if (template === undefined) return json({ error: `unknown sop template "${id}"` }, 404)
+    const defaults = sops.runtimeDefaults()
     return json({
       template,
-      runs: sops.listIndexedRuns(DEFAULT_RUN_PAGE).filter(run => run.templateId === id),
-      // The effective-config view needs the bottom layer of the cascade, and the
-      // retry ceiling, which is the operator's rather than the template's.
+      runs: sops.listRunCards().filter(run => run.templateId === id),
       defaults: {
-        defaultProvider: sops.runtimeDefaults().defaultProvider,
-        maxTaskAttempts: sops.runtimeDefaults().maxTaskAttempts,
-        maxRetryBackoffMs: sops.runtimeDefaults().maxRetryBackoffMs,
+        defaultProvider: defaults.defaultProvider,
+        maxTaskAttempts: defaults.maxTaskAttempts,
+        maxRetryBackoffMs: defaults.maxRetryBackoffMs,
+        maxConcurrentTasks: defaults.maxConcurrentTasks,
+        maxCheckRepairs: defaults.maxCheckRepairs,
         canOpenFile: sops.canOpenTemplateFile(),
       },
     } satisfies TemplateDetailPayload)
@@ -200,27 +168,20 @@ export async function handleCatalogRequest(sops: SopService, request: Request): 
 
   if (collection === 'preview') {
     if (id === undefined) return json({ error: 'not found' }, 404)
-    // Nothing under review is a normal answer, not a 404: the panel polls this
-    // while a confirmation is pending and must be able to see it end.
-    return json({ preview: sops.getStagedPreview(id) ?? null } satisfies PreviewPayload)
+    const preview = await sops.previewCard(id)
+    return json({ preview: preview ?? null } satisfies PreviewPayload)
   }
 
   return json({ error: 'not found' }, 404)
 }
 
-/**
- * Register the catalog and template-file routes for the lifetime of the calling fiber.
- * The route is optional: a profile without the Web carrier keeps the agent tools
- * and the Session-scoped panel.
- * @param ctx - plugin context.
- * @param sops - the service holding templates and the run catalog.
- */
+/** Register the catalog and template-file routes for the lifetime of the calling fiber. */
 export function registerRoutes(ctx: Context, sops: SopService): void {
   ctx.inject(['webServer'], (scope) => {
     scope.effect(() => scope.webServer.register({
       kind: 'prefix',
       path: API_PREFIX,
       resource: (request: Request) => handleCatalogRequest(sops, request),
-    }), `dsh-sop: ${API_PREFIX}`)
+    }), 'dsh-sop.http')
   })
 }

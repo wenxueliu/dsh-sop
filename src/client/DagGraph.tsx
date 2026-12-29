@@ -47,6 +47,8 @@ export interface DagGraphTask {
   owner?: string | undefined
   /** Whether this node judges its inputs instead of producing an artifact. */
   check?: boolean | undefined
+  /** Formatted run time for this node; absent when it has not started or has no run state. */
+  duration?: string | undefined
 }
 
 /** One spliced template version's nodes, drawn as a dashed frame behind them. */
@@ -77,9 +79,11 @@ export interface DagGraphProps {
 }
 
 const NODE_WIDTH = 196
-// Four lines: the coordinate and state row, the title, the routing line, the
-// owner; each gets its own baseline rather than sharing one.
+// Four lines: the coordinate and state row, the title, the routing line, and the
+// owner; each gets its own baseline rather than sharing one. A run graph adds a
+// fifth line for the elapsed time and grows by that line's height.
 const NODE_HEIGHT = 80
+const NODE_HEIGHT_WITH_RUNTIME = 96
 const PADDING = 28
 const MIN_ZOOM = 0.5
 const MAX_ZOOM = 1.6
@@ -129,11 +133,11 @@ function hasDrawnGlyph(status: TaskStatus): boolean {
  * @param direction - layout direction.
  * @returns the layout with coordinates.
  */
-function layoutOf(tasks: readonly DagGraphTask[], direction: DagDirection): DagLayout {
+function layoutOf(tasks: readonly DagGraphTask[], direction: DagDirection, nodeHeight: number): DagLayout {
   return layoutDag(tasks.map(task => ({ id: task.id, depends_on: task.dependsOn })), {
     direction,
     nodeWidth: NODE_WIDTH,
-    nodeHeight: NODE_HEIGHT,
+    nodeHeight,
   })
 }
 
@@ -150,7 +154,10 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
   const [inlineSelected, setInlineSelected] = useState<string | undefined>(undefined)
   const rootRef = useRef<HTMLDivElement | null>(null)
 
-  const layout = useMemo(() => layoutOf(tasks, direction), [tasks, direction])
+  // Only a run graph carries node runtime; a template or preview graph keeps
+  // the original four-line node height.
+  const nodeHeight = tasks.some(task => task.duration !== undefined) ? NODE_HEIGHT_WITH_RUNTIME : NODE_HEIGHT
+  const layout = useMemo(() => layoutOf(tasks, direction, nodeHeight), [tasks, direction, nodeHeight])
   // A group frames the nodes it contributed; the frame is a reading aid for the
   // composition, not a scheduling boundary — the graph is one flat task graph.
   const groupBoxes = useMemo(() => {
@@ -165,10 +172,10 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
       // without shrinking the node spacing.
       const top = Math.min(...nodes.map(node => node.y)) - 30
       const right = Math.max(...nodes.map(node => node.x + NODE_WIDTH)) + 14
-      const bottom = Math.max(...nodes.map(node => node.y + NODE_HEIGHT)) + 14
+      const bottom = Math.max(...nodes.map(node => node.y + nodeHeight)) + 14
       return [{ id: group.id, label: group.label, x: left, y: top, width: right - left, height: bottom - top, tone: index % 3 }]
     })
-  }, [groups, layout])
+  }, [groups, layout, nodeHeight])
   const active = selected ?? inlineSelected
   const activeTask = tasks.find(task => task.id === active)
   const inspected = activeTask ?? tasks.find(task => task.id === hovered)
@@ -324,10 +331,10 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                     // half-way line, into the target. A curve reads as decoration
                     // on a sheet where every other line is ruled.
                     const from = horizontal
-                      ? { x: source.x + NODE_WIDTH, y: source.y + NODE_HEIGHT / 2 }
-                      : { x: source.x + NODE_WIDTH / 2, y: source.y + NODE_HEIGHT }
+                      ? { x: source.x + NODE_WIDTH, y: source.y + nodeHeight / 2 }
+                      : { x: source.x + NODE_WIDTH / 2, y: source.y + nodeHeight }
                     const to = horizontal
-                      ? { x: target.x, y: target.y + NODE_HEIGHT / 2 }
+                      ? { x: target.x, y: target.y + nodeHeight / 2 }
                       : { x: target.x + NODE_WIDTH / 2, y: target.y }
                     const mid = horizontal ? (from.x + to.x) / 2 : (from.y + to.y) / 2
                     const path = horizontal
@@ -365,7 +372,7 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                         transform={`translate(${node.x} ${node.y})`}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${task.title ?? task.id}, ${t(`task.status.${task.status}`)}`}
+                        aria-label={`${task.title ?? task.id}, ${t(`task.status.${task.status}`)}${task.duration === undefined ? '' : `, ${fill(t('dag.duration'), { duration: task.duration })}`}`}
                         onClick={() => { select(task.id) }}
                         onFocus={() => { setHovered(task.id) }}
                         onBlur={() => { setHovered(undefined) }}
@@ -377,8 +384,8 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                           select(task.id)
                         }}
                       >
-                        <rect width={NODE_WIDTH} height={NODE_HEIGHT} className="dsh-sop-dagNodeBox" />
-                        <rect width={3} height={NODE_HEIGHT} className="dsh-sop-dagNodeRule" />
+                        <rect width={NODE_WIDTH} height={nodeHeight} className="dsh-sop-dagNodeBox" />
+                        <rect width={3} height={nodeHeight} className="dsh-sop-dagNodeRule" />
                         <text x={12} y={17} className="dsh-sop-dagCoord">
                           {`${String(node.level + 1).padStart(2, '0')}.${String(node.order + 1).padStart(2, '0')}`}
                         </text>
@@ -408,6 +415,13 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                           : (
                             <text x={12} y={71} className="dsh-sop-dagOwner">
                               {clip(fill(t('dag.owner'), { name: task.owner }), 28)}
+                            </text>
+                          )}
+                        {task.duration === undefined
+                          ? null
+                          : (
+                            <text x={12} y={88} className="dsh-sop-dagDuration">
+                              {clip(fill(t('dag.duration'), { duration: task.duration }), 30)}
                             </text>
                           )}
                         {/* A rework round is drawn on the node itself: the graph keeps
@@ -452,6 +466,9 @@ export function DagGraph({ tasks, t, groups, onSelect, selected, exportName, not
                   </p>
                 )}
               {inspected.subtitle === undefined ? null : <p className="dsh-sop-dagAsideMeta">{inspected.subtitle}</p>}
+              {inspected.duration === undefined
+                ? null
+                : <p className="dsh-sop-dagAsideMeta">{fill(t('dag.duration'), { duration: inspected.duration })}</p>}
               {inspected.detail === undefined ? null : <p className="dsh-sop-dagAsideDetail">{inspected.detail}</p>}
               {onSelect === undefined ? null : (
                 <button type="button" className="dsh-sop-refresh" onClick={() => { select(inspected.id) }}>

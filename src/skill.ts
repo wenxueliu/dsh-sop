@@ -114,8 +114,8 @@ export function hostSection(ctx: Context): string {
     `- Default provider when neither the template, the task, nor the run names one: \`${defaults.defaultProvider}\`.`,
     `- Default task owner for any node a run's \`owners\` map leaves out: \`${currentUserName()}\`.`,
     `- Parallel tasks: up to ${String(defaults.maxConcurrentTasks)}; per-attempt timeout: ${String(defaults.taskTimeoutMs)} ms; max attempts per task: ${String(defaults.maxTaskAttempts)}; retry backoff cap: ${String(defaults.maxRetryBackoffMs)} ms.`,
-    `- Template references nest at most ${String(defaults.maxNestedDepth)} deep and expand to at most ${String(defaults.maxExpandedTasks)} tasks.`,
-    `- Script checks are ${defaults.allowScriptChecks ? 'enabled' : 'disabled'}; a check node sends work back at most ${String(defaults.maxCheckReturns)} times automatically, runs up to ${String(defaults.maxParallelChecks)} checks at once, and each script check times out after ${String(defaults.maxCheckTimeoutMs)} ms.`,
+    `- Template references nest at most ${String(defaults.maxNestedDepth)} deep; template references and fan-out expansions together produce at most ${String(defaults.maxExpandedTasks)} tasks per run.`,
+    `- Script checks are ${defaults.allowScriptChecks ? 'enabled' : 'disabled'}; a check node sends work back at most ${String(defaults.maxCheckRepairs)} times automatically, runs up to ${String(defaults.maxParallelChecks)} checks at once, and each script check times out after ${String(defaults.maxCheckTimeoutMs)} ms.`,
     '',
   ].join('\n')
 }

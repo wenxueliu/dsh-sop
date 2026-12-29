@@ -1,0 +1,22 @@
+protocol: sop-graph/v1
+kind: graph
+nodes:
+  - id: extract-a
+    definition:
+      id: extract-invoice
+      version: 1
+  - id: extract-b
+    definition:
+      id: extract-invoice
+      version: 1
+  - id: merge
+    definition:
+      id: summarize-invoice
+      version: 1
+    config:
+      note: This object is opaque to the protocol.
+edges:
+  - from: extract-a
+    to: merge
+  - from: extract-b
+    to: merge

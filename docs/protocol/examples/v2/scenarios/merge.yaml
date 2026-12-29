@@ -1,0 +1,13 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: merge
+version: 1
+inputs:
+  - left
+  - right
+outputs:
+  - result
+spec:
+  do: |
+    Combine the inputs that are available into one short text result.
+  output: A short text result.

@@ -1,13 +1,20 @@
 # Templates are YAML files, and a hand edit does not bump the version
 
+> The file-storage and manual-edit decisions recorded here stand. The YAML field
+> vocabulary listed below is the current implementation's legacy vocabulary; the
+> neutral protocol and dsh-sop's target design-time/runtime split are recorded in
+> [ADR 0014](0014-the-sop-graph-protocol-is-neutral.md) with the protocol in
+> `docs/protocol/` and the implementation in `docs/implementation/`.
+
 Each template is one YAML file under the host templates directory (`$DSH_HOME/sops`
 by default, configurable as `templatesDir`). The file is the source of truth: the
 plugin reads it on every catalog access and writes it atomically when the
-authoring tools run. The file uses the same snake_case definitions the
-`sop_template` tool accepts — `tasks`, `defaults`, `checks`, `retry`,
-`reasoning_effort`, `max_tokens`, `agent_preset` — plus the version metadata
-(`versions[].version`, `created_at`, `current_version`, `archived`, `updated_at`).
-One file carries every version of its template.
+authoring tools run. The file is a template document: the same snake_case
+definitions the `sop_template` tool accepts — `tasks`, `defaults`, `checks`,
+`retry`, `reasoning_effort`, `max_tokens`, `agent_preset` — plus the version
+metadata (`template_id`, `versions[].version`, `created_at`, `current_version`,
+`archived`, `updated_at`). One file carries every version of its template, and
+the whole file can be passed back to `preview`/`create` (see ADR 0013).
 
 **Why a file rather than the storage domain.** Operators asked to read and edit a
 definition directly. A YAML file is inspectable in any editor, diffable, and
@@ -36,7 +43,9 @@ so a crash cannot leave a half-written definition.
 file, the old `$DSH_HOME/storages/dsh_sop_templates.json` is imported and renamed
 to `.migrated`. The import is all-or-nothing: an invalid legacy row leaves the
 legacy file untouched and the YAML directory empty, so a failed import does not
-lose data.
+lose data. A file that still spells the template id `id`, as the first YAML
+format did, is still read and is rewritten once with `template_id` on the next
+open; invalid files are left for the catalog's problem report.
 
 **Opening the file.** The template detail view shows the absolute path and can
 open the file in the system's default text editor or reveal it in the file

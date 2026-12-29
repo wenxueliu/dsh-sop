@@ -1,0 +1,15 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: review-invoice
+version: 1
+inputs:
+  - label
+outputs:
+  - finding
+dependencies:
+  - id: invoice-labels
+    version: 1
+spec:
+  do: |
+    Review the labelled invoice and return one short finding.
+  output: A short finding.

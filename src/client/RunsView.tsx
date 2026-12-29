@@ -346,7 +346,7 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
   const { done, total } = progressOf(detail)
   const status = displayRunStatus(detail.status, detail.tasks)
   const gates = gatesOf(detail.tasks)
-  const graphTasks = runGraph(detail, t)
+  const graphTasks = runGraph(detail, t, now)
   const graphGroups = instanceGroups(detail.instances, detail.tasks, t)
   const params = detail.params === undefined ? undefined : describeParams(detail.params)
   const selectedTask = detail.tasks.find(task => task.id === taskId)
@@ -589,6 +589,70 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
         </div>
       </section>
 
+      {detail.invocations === undefined || detail.invocations.length === 0 ? null : (
+        <section className="dsh-sop-section">
+          <header className="dsh-sop-sectionHead">
+            <h2 className="dsh-sop-sectionTitle">{t('runs.invocations')}</h2>
+            <p className="dsh-sop-sectionHint">{t('runs.invocationsHint')}</p>
+          </header>
+          <ul className="dsh-sop-checks">
+            {detail.invocations.map(invocation => (
+              <li key={invocation.invocationId} className="dsh-sop-check">
+                <div className="dsh-sop-checkHead">
+                  <span className="dsh-sop-mono">{invocation.parentNodeId}</span>
+                  <span className="dsh-sop-mono">{invocation.invocationId}</span>
+                  <span className="dsh-sop-tag">{invocation.status}</span>
+                  <span className="dsh-sop-tag">{invocationTargetLabel(invocation)}</span>
+                </div>
+                {invocation.error === undefined ? null : <p className="dsh-sop-error">{invocation.error}</p>}
+                {invocation.output === undefined ? null : <pre className="dsh-sop-pre">{invocation.output}</pre>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {detail.artifacts === undefined || detail.artifacts.length === 0 ? null : (
+        <section className="dsh-sop-section">
+          <header className="dsh-sop-sectionHead">
+            <h2 className="dsh-sop-sectionTitle">{t('runs.artifacts')}</h2>
+            <p className="dsh-sop-sectionHint">{t('runs.artifactsHint')}</p>
+          </header>
+          <ul className="dsh-sop-checks">
+            {detail.artifacts.map(artifact => (
+              <li key={artifact.revisionId} className="dsh-sop-check">
+                <div className="dsh-sop-checkHead">
+                  <span className="dsh-sop-mono">{artifact.nodeId}</span>
+                  <span className="dsh-sop-mono">{artifact.revisionId}</span>
+                  <span className="dsh-sop-mono">{artifact.path}</span>
+                  {artifact.supersedes === undefined ? null : <span className="dsh-sop-tag">{artifact.supersedes}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {detail.notifications === undefined || detail.notifications.length === 0 ? null : (
+        <section className="dsh-sop-section">
+          <header className="dsh-sop-sectionHead">
+            <h2 className="dsh-sop-sectionTitle">{t('runs.notifications')}</h2>
+            <p className="dsh-sop-sectionHint">{t('runs.notificationsHint')}</p>
+          </header>
+          <ul className="dsh-sop-checks">
+            {detail.notifications.map(event => (
+              <li key={event.eventId} className="dsh-sop-check">
+                <div className="dsh-sop-checkHead">
+                  <span className="dsh-sop-tag">{event.kind}</span>
+                  {event.nodeId === undefined ? null : <span className="dsh-sop-mono">{event.nodeId}</span>}
+                  {event.ownerId === undefined ? null : <span className="dsh-sop-tag">{event.ownerId}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="dsh-sop-section">
         <header className="dsh-sop-sectionHead">
           <h2 className="dsh-sop-sectionTitle">{t('runs.params')}</h2>
@@ -599,6 +663,17 @@ function RunDetailView({ t, locale, runId, onBack, openSession, openTemplate, op
       </section>
     </PageFrame>
   )
+}
+
+/**
+ * Name one capability invocation target for display.
+ * @param invocation - the invocation record.
+ * @returns a readable target label.
+ */
+function invocationTargetLabel(invocation: { target: { definition: { id: string; version: number } } | { template: { templateId: string; version?: number } } }): string {
+  if ('definition' in invocation.target) return `${invocation.target.definition.id}@${String(invocation.target.definition.version)}`
+  const template = invocation.target.template
+  return `${template.templateId}${template.version === undefined ? '' : `@${String(template.version)}`}`
 }
 
 /**
@@ -676,9 +751,10 @@ function TaskOutput({ text }: { text: string }) {
  * Turn a catalog row into graph nodes.
  * @param run - one indexed run.
  * @param t - translator, so the fallback subtitle is a label rather than a wire value.
- * @returns nodes with their recorded edges and a subtitle naming the provider.
+ * @param now - current epoch milliseconds, so a running node's elapsed time ticks.
+ * @returns nodes with their recorded edges, a subtitle naming the provider, and the node's span.
  */
-export function runGraph(run: IndexedRunView, t: Translate): DagGraphTask[] {
+export function runGraph(run: IndexedRunView, t: Translate, now: number): DagGraphTask[] {
   return run.tasks.map(task => {
     // The state line already names the status, so the second line only adds what
     // the state cannot say: the attempt this node is on, or that its output was
@@ -688,12 +764,18 @@ export function runGraph(run: IndexedRunView, t: Translate): DagGraphTask[] {
       : task.restored === true
         ? t('task.restored')
         : task.agent ?? (task.error === undefined ? undefined : t('task.status.failed'))
+    // A node's span is drawn on the graph itself and ticks while it runs. An
+    // unstarted node has no span to show yet.
+    const duration = task.startedAt === undefined
+      ? undefined
+      : elapsed(t, task.startedAt, task.endedAt, task.status === 'in_progress', now)
     return {
       id: task.id,
       title: task.id,
       status: task.status,
       dependsOn: task.dependsOn,
       ...subtitle === undefined ? {} : { subtitle },
+      ...duration === undefined ? {} : { duration },
       detail: task.error ?? task.output,
       instruction: task.title,
       ...task.round === undefined ? {} : { round: task.round },

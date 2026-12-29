@@ -2,6 +2,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import * as entry from '../src/index.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const locales = join(root, 'locale')
@@ -87,5 +88,12 @@ describe('bundle display metadata', () => {
     for (const entry of ['docs', 'locale/*.json', 'locale/tools/*.json', 'icon.svg']) expect(manifest.files).toContain(entry)
     const docs = readdirSync(join(root, 'docs'))
     expect(docs).toEqual(expect.arrayContaining(['DETAIL.md', 'DETAIL.zh.md', 'preview.svg']))
+  })
+})
+
+describe('plugin entry shape', () => {
+  it('exposes the SOP service as the Cordis default export', () => {
+    expect(entry.default).toBe(entry.SopService)
+    expect(typeof entry.default).toBe('function')
   })
 })

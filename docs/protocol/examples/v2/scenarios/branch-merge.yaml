@@ -1,0 +1,32 @@
+protocol: sop-graph/v2
+kind: graph
+nodes:
+  - id: decide
+    definition: { id: router, version: 1 }
+  - id: left
+    definition: { id: step, version: 1 }
+  - id: right
+    definition: { id: step, version: 1 }
+  - id: merge
+    definition: { id: merge, version: 1 }
+edges:
+  - from: decide
+    to: left
+    activation:
+      routes: [left]
+    bindings:
+      - { output: result, input: value }
+  - from: decide
+    to: right
+    activation:
+      routes: [right]
+    bindings:
+      - { output: result, input: value }
+  - from: left
+    to: merge
+    bindings:
+      - { output: result, input: left }
+  - from: right
+    to: merge
+    bindings:
+      - { output: result, input: right }

@@ -1,0 +1,9 @@
+protocol: sop-graph/v1
+kind: node-definition
+id: summarize-invoice
+version: 1
+spec:
+  do: |
+    Write a short summary of the extracted invoice for a reviewer: issuer,
+    dates, totals, and anything that looks unusual.
+  output: A short plain-text summary for the reviewer.

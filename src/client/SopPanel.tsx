@@ -102,7 +102,7 @@ export function SopPanel({ useProjection, t, sessionId, openAside }: SopPanelPro
                 ? (
                   <>
                     <DagGraph
-                      tasks={panelGraph(run, t)}
+                      tasks={panelGraph(run, t, now)}
                       t={t}
                       groups={instanceGroups(run.instances, run.tasks, t)}
                       exportName={run.runId}
@@ -147,9 +147,10 @@ export function SopPanel({ useProjection, t, sessionId, openAside }: SopPanelPro
  * Turn one projected run into graph nodes.
  * @param run - the projected run.
  * @param t - translator.
- * @returns nodes with their edges and a subtitle naming the provider.
+ * @param now - current epoch milliseconds, so a running node's elapsed time ticks.
+ * @returns nodes with their edges, a subtitle naming the provider, and the node's span.
  */
-export function panelGraph(run: RunView, t: Translate): DagGraphTask[] {
+export function panelGraph(run: RunView, t: Translate, now: number): DagGraphTask[] {
   return run.tasks.map(task => {
     // The state line already names the status, so the second line only adds what
     // it cannot say: the attempt this node is on, or that its output was carried.
@@ -158,12 +159,16 @@ export function panelGraph(run: RunView, t: Translate): DagGraphTask[] {
       : task.restored === true
         ? t('task.restored')
         : task.agent ?? (task.error === undefined ? undefined : t('task.status.failed'))
+    const duration = task.startedAt === undefined
+      ? undefined
+      : elapsed(t, task.startedAt, task.endedAt, task.status === 'in_progress', now)
     return {
       id: task.id,
       title: task.id,
       status: task.status,
       dependsOn: task.dependsOn,
       ...subtitle === undefined ? {} : { subtitle },
+      ...duration === undefined ? {} : { duration },
       detail: task.error ?? task.output,
       instruction: task.title,
       ...task.round === undefined ? {} : { round: task.round },

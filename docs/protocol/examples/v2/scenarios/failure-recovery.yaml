@@ -1,0 +1,18 @@
+protocol: sop-graph/v2
+kind: graph
+nodes:
+  - id: source
+    definition: { id: step, version: 1 }
+  - id: normal
+    definition: { id: step, version: 1 }
+  - id: recovery
+    definition: { id: step, version: 1 }
+edges:
+  - from: source
+    to: normal
+    bindings:
+      - { output: result, input: value }
+  - from: source
+    to: recovery
+    activation:
+      outcomes: [failure]

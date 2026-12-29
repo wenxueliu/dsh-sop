@@ -1,0 +1,9 @@
+protocol: sop-graph/v1
+kind: node-definition
+id: extract-invoice
+version: 1
+spec:
+  do: |
+    Read the attached invoice and extract its issuer, dates, line items,
+    totals, and currency. State anything you cannot read instead of guessing.
+  output: A JSON object with the invoice fields named in the instruction.

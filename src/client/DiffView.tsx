@@ -2,18 +2,21 @@
  * Version diff view: what changed between two versions of one template.
  *
  * Editing a SOP means appending a version, so the useful question is what
- * moved. This view answers it from the two version payloads the template detail
- * already carries — no extra request, and it works for versions that never ran.
- *
- * The comparison itself lives in `src/diff.ts` so it is unit-tested without a DOM.
+ * moved. A graph version is compared by nodes, edges, definitions, and defaults;
+ * a version with no readable graph falls back to the old task-shaped diff so an
+ * older Host payload still renders. The comparisons themselves are pure modules
+ * (`src/graph-diff.ts` and `src/diff.ts`) and are unit-tested without a DOM.
  * @module dsh-sop/client/DiffView
  */
 
 import { useMemo, useState } from 'react'
 import { diffCounts, diffVersions } from '../diff.ts'
 import type { FieldChange, TaskDiff } from '../diff.ts'
+import { diffGraphVersions, graphDiffCounts } from '../graph-diff.ts'
+import type { GraphDiffEntry, GraphDiffGroup, GraphVersionDiff } from '../graph-diff.ts'
 import type { Translate } from './contract.ts'
 import { fill } from './locales.ts'
+import type { SopKey } from './locales.ts'
 import type { TemplateVersionView } from './wire.ts'
 
 /** Props of the diff view. */
@@ -41,7 +44,11 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
 
   const newer = ordered.find(version => version.version === to)
   const older = ordered.find(version => version.version === from)
-  const diff = older !== undefined && newer !== undefined
+  const graphDiff = older !== undefined && newer !== undefined
+    && older.graph !== undefined && newer.graph !== undefined
+    ? diffGraphVersions(older, newer)
+    : undefined
+  const taskDiff = older !== undefined && newer !== undefined && graphDiff === undefined
     ? diffVersions(
       { version: older.version, tasks: older.tasks, ...older.defaults === undefined ? {} : { defaults: older.defaults } },
       { version: newer.version, tasks: newer.tasks, ...newer.defaults === undefined ? {} : { defaults: newer.defaults } },
@@ -83,40 +90,138 @@ export function DiffView({ t, versions, current }: DiffViewProps) {
             ))}
           </select>
         </label>
-        {diff === undefined ? null : (
-          <span className="dsh-sop-diffCounts">
-            {summary(t, diff)}
-          </span>
-        )}
+        {graphDiff !== undefined
+          ? (
+            <span className="dsh-sop-diffCounts">
+              {graphSummary(t, graphDiff)}
+            </span>
+          )
+          : taskDiff === undefined
+            ? null
+            : (
+              <span className="dsh-sop-diffCounts">
+                {summary(t, taskDiff)}
+              </span>
+            )}
       </div>
 
-      {diff === undefined
-        ? null
-        : diff.empty
-          ? <p className="dsh-sop-pageNote">{t('diff.empty')}</p>
-          : (
-            <div className="dsh-sop-diffBody">
-              {diff.defaults.length === 0 ? null : (
-                <section className="dsh-sop-section">
-                  <header className="dsh-sop-sectionHead">
-                    <h2 className="dsh-sop-sectionTitle">{t('diff.defaultsTitle')}</h2>
-                  </header>
-                  <FieldList changes={diff.defaults} t={t} />
-                </section>
-              )}
+      {graphDiff !== undefined
+        ? graphDiff.empty
+          ? <p className="dsh-sop-pageNote">{t('diff.graphEmpty')}</p>
+          : <GraphDiffBody diff={graphDiff} t={t} />
+        : taskDiff === undefined
+          ? null
+          : taskDiff.empty
+            ? <p className="dsh-sop-pageNote">{t('diff.empty')}</p>
+            : <TaskDiffBody diff={taskDiff} t={t} />}
+    </div>
+  )
+}
 
-              <TaskSection title={t('diff.addedTitle')} tasks={diff.added} t={t} />
-              <TaskSection title={t('diff.removedTitle')} tasks={diff.removed} t={t} />
-              <TaskSection title={t('diff.changedTitle')} tasks={diff.changed} t={t} />
-            </div>
-          )}
+/**
+ * One graph diff body: defaults, then nodes, edges, and definitions.
+ * @param props - the computed diff and the translator.
+ * @returns the grouped sections.
+ */
+function GraphDiffBody({ diff, t }: { diff: GraphVersionDiff; t: Translate }) {
+  return (
+    <div className="dsh-sop-diffBody">
+      {diff.defaults.length === 0 ? null : (
+        <section className="dsh-sop-section">
+          <header className="dsh-sop-sectionHead">
+            <h2 className="dsh-sop-sectionTitle">{t('diff.defaultsTitle')}</h2>
+          </header>
+          <FieldList changes={diff.defaults} t={t} />
+        </section>
+      )}
+      <GraphDiffCategory
+        title={t('diff.nodesTitle')}
+        group={diff.nodes}
+        titles={{ added: t('diff.nodesAddedTitle'), removed: t('diff.nodesRemovedTitle'), changed: t('diff.nodesChangedTitle') }}
+        t={t}
+      />
+      <GraphDiffCategory
+        title={t('diff.edgesTitle')}
+        group={diff.edges}
+        titles={{ added: t('diff.edgesAddedTitle'), removed: t('diff.edgesRemovedTitle'), changed: t('diff.edgesChangedTitle') }}
+        t={t}
+      />
+      <GraphDiffCategory
+        title={t('diff.definitionsTitle')}
+        group={diff.definitions}
+        titles={{
+          added: t('diff.definitionsAddedTitle'),
+          removed: t('diff.definitionsRemovedTitle'),
+          changed: t('diff.definitionsChangedTitle'),
+        }}
+        t={t}
+      />
+    </div>
+  )
+}
+
+/**
+ * One category of graph items, split into added, removed, and changed groups.
+ * @param props - category title, its groups, the three group titles, and translator.
+ * @returns the section, or nothing when the category is unchanged.
+ */
+function GraphDiffCategory({
+  title,
+  group,
+  titles,
+  t,
+}: {
+  title: string
+  group: GraphDiffGroup
+  titles: { added: string; removed: string; changed: string }
+  t: Translate
+}) {
+  if (group.added.length === 0 && group.removed.length === 0 && group.changed.length === 0) return null
+  return (
+    <section className="dsh-sop-section">
+      <header className="dsh-sop-sectionHead">
+        <h2 className="dsh-sop-sectionTitle">{title}</h2>
+      </header>
+      {[
+        { title: titles.added, entries: group.added },
+        { title: titles.removed, entries: group.removed },
+        { title: titles.changed, entries: group.changed },
+      ].filter(item => item.entries.length > 0).map(item => (
+        <div key={item.title} className="dsh-sop-diffGroup">
+          <h3 className="dsh-sop-sectionTitle">{item.title}</h3>
+          <EntryList entries={item.entries} t={t} />
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/**
+ * The old task-shaped diff body.
+ * @param props - the computed diff and the translator.
+ * @returns defaults plus the added, removed, and changed task groups.
+ */
+function TaskDiffBody({ diff, t }: { diff: ReturnType<typeof diffVersions>; t: Translate }) {
+  return (
+    <div className="dsh-sop-diffBody">
+      {diff.defaults.length === 0 ? null : (
+        <section className="dsh-sop-section">
+          <header className="dsh-sop-sectionHead">
+            <h2 className="dsh-sop-sectionTitle">{t('diff.defaultsTitle')}</h2>
+          </header>
+          <FieldList changes={diff.defaults} t={t} />
+        </section>
+      )}
+      <DiffSection title={t('diff.addedTitle')} entries={diff.added} t={t} />
+      <DiffSection title={t('diff.removedTitle')} entries={diff.removed} t={t} />
+      <DiffSection title={t('diff.changedTitle')} entries={diff.changed} t={t} />
     </div>
   )
 }
 
 /**
  * @param t - translator.
- * @param diff - the computed diff.
+ * @param diff - the legacy task diff.
  * @returns one inline summary of the change counts.
  */
 function summary(t: Translate, diff: ReturnType<typeof diffVersions>): string {
@@ -130,46 +235,84 @@ function summary(t: Translate, diff: ReturnType<typeof diffVersions>): string {
 }
 
 /**
- * One group of tasks (added, removed, or changed).
- * @param props - group title, its tasks, and the translator.
+ * @param t - translator.
+ * @param diff - the graph diff.
+ * @returns per-kind counts, omitting categories that did not change.
+ */
+function graphSummary(t: Translate, diff: GraphVersionDiff): string {
+  const counts = graphDiffCounts(diff)
+  const parts: string[] = []
+  const add = (title: SopKey, entry: { added: number; removed: number; changed: number }): void => {
+    if (entry.added === 0 && entry.removed === 0 && entry.changed === 0) return
+    parts.push(fill(t(title), { added: entry.added, removed: entry.removed, changed: entry.changed }))
+  }
+  add('diff.countNodes', counts.nodes)
+  add('diff.countEdges', counts.edges)
+  add('diff.countDefinitions', counts.definitions)
+  if (counts.defaults > 0) parts.push(fill(t('diff.countDefaults'), { n: counts.defaults }))
+  return parts.join(', ')
+}
+
+/**
+ * One group of entries (added, removed, or changed).
+ * @param props - group title, its entries, and the translator.
  * @returns the section, or nothing when the group is empty.
  */
-function TaskSection({ title, tasks, t }: { title: string; tasks: readonly TaskDiff[]; t: Translate }) {
-  if (tasks.length === 0) return null
+function DiffSection({
+  title,
+  entries,
+  t,
+}: {
+  title: string
+  entries: readonly (TaskDiff | GraphDiffEntry)[]
+  t: Translate
+}) {
+  if (entries.length === 0) return null
   return (
     <section className="dsh-sop-section">
       <header className="dsh-sop-sectionHead">
         <h2 className="dsh-sop-sectionTitle">{title}</h2>
       </header>
-      <ul className="dsh-sop-diffList">
-        {tasks.map(task => (
-          <li key={task.id} className="dsh-sop-diffItem" data-kind={task.kind}>
-            {/* A changed instruction is paragraphs long, so each task is a
-                disclosure: the list stays scannable, the full pair is one click in
-                and needs no script to open. */}
-            <details className="dsh-sop-diffDisclosure">
-              <summary className="dsh-sop-diffItemHead">
-                <span className="dsh-sop-mono">{task.id}</span>
-                <span className="dsh-sop-diffBadge" data-kind={task.kind}>{t(`diff.kind.${task.kind}`)}</span>
-                {task.changes.length === 0
-                  ? null
-                  : <span className="dsh-sop-diffCount">{fieldNames(task.changes, t)}</span>}
-              </summary>
-              {task.changes.length === 0
-                ? null
-                : <FieldList changes={task.changes} t={t} />}
-            </details>
-          </li>
-        ))}
-      </ul>
+      <EntryList entries={entries} t={t} />
     </section>
+  )
+}
+
+/**
+ * One list of changed entries.
+ * @param props - entries and translator.
+ * @returns the disclosure list.
+ */
+function EntryList({ entries, t }: { entries: readonly (TaskDiff | GraphDiffEntry)[]; t: Translate }) {
+  return (
+    <ul className="dsh-sop-diffList">
+      {entries.map(entry => (
+        <li key={entry.id} className="dsh-sop-diffItem" data-kind={entry.kind}>
+          {/* A changed instruction or definition spec can be paragraphs long, so
+              each entry is a disclosure: the list stays scannable, the full pair
+              is one click in and needs no script to open. */}
+          <details className="dsh-sop-diffDisclosure">
+            <summary className="dsh-sop-diffItemHead">
+              <span className="dsh-sop-mono">{entry.id}</span>
+              <span className="dsh-sop-diffBadge" data-kind={entry.kind}>{t(`diff.kind.${entry.kind}`)}</span>
+              {entry.changes.length === 0
+                ? null
+                : <span className="dsh-sop-diffCount">{fieldNames(entry.changes, t)}</span>}
+            </summary>
+            {entry.changes.length === 0
+              ? null
+              : <FieldList changes={entry.changes} t={t} />}
+          </details>
+        </li>
+      ))}
+    </ul>
   )
 }
 
 /**
  * Name the fields a closed row changed, so the list reads as a tally rather than
  * a count that has to be opened to mean anything.
- * @param changes - the task's field changes.
+ * @param changes - the entry's field changes.
  * @param t - translator.
  * @returns the field names, the last three folded into a count.
  */
@@ -191,7 +334,7 @@ function FieldList({ changes, t }: { changes: readonly FieldChange[]; t: Transla
         <li key={change.field} className="dsh-sop-diffField">
           <span className="dsh-sop-diffFieldName">{t(`diff.field.${change.field}` as never) || change.field}</span>
           <span className="dsh-sop-diffBefore" title={change.before}>{emptyMarker(change.before)}</span>
-            <span className="dsh-sop-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
+          <span className="dsh-sop-diffAfter" title={change.after}>{emptyMarker(change.after)}</span>
         </li>
       ))}
     </ul>

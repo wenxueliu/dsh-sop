@@ -1,0 +1,10 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: fetch-invoice
+version: 1
+outputs:
+  - invoice
+spec:
+  do: |
+    Fetch the invoice and expose its identifier and text as the invoice output.
+  output: The invoice identifier and text.

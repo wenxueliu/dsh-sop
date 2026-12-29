@@ -1,20 +1,20 @@
 ![The SOPs page: a template's task graph beside the run graph of one of its instances, with the Session panel listing each task and its state](preview.svg)
 
-**SOPs** is a read-only browser over a host-wide catalog of versioned DAG templates and the runs started from them, except that a template's YAML file can be handed to the system editor for a manual edit. These surfaces share one vocabulary:
+**SOPs** is a browser over a host-wide catalog of versioned DAG templates and the runs started from them, read-only for runs; a template's YAML can be edited online in its page (saving appends a new version) or handed to the system editor for a manual edit. These surfaces share one vocabulary:
 
-- **The SOPs page** (sidebar icon, beside the host's own global panels) has a *Templates* tab, an *Instances* tab, and a *Sessions* tab. An archived template carries a muted **Archived** badge and is hidden unless the toolbar's **Show archived** toggle is on; the search box and that toggle are both Host filters, so the page asks the catalog instead of filtering a list it already holds. A template row opens that sheet: its title block, a version picker, the version drawn as a DAG, a task table (id, dependencies, expected output), and every run of it. The page scrolls inside the host's frame rather than past it, and on a phone its tables restack as rows of labelled fields instead of scrolling sideways. The Instances tab lists every run on this host with status, progress, start time, and elapsed time; opening one shows the run's DAG with each node's live state, a task table with recorded output, and the run's parameters. The Sessions tab is the index of the child Sessions those runs produced — a multi-task run's container plus one row per task attempt, grouped by the Workspace each Session ran in and opened in the main column, since the workspace sidebar hides subagent Sessions by origin.
+- **The SOPs page** (sidebar icon, beside the host's own global panels) has a *Templates* tab, an *Instances* tab, and a *Sessions* tab. An archived template carries a muted **Archived** badge and is hidden unless the toolbar's **Show archived** toggle is on; the search box and that toggle are both Host filters, so the page asks the catalog instead of filtering a list it already holds. A template row opens that sheet: its title block, a version picker, the version drawn as a DAG, a task table (id, dependencies, expected output), a Config tab whose YAML can be edited online (saving appends a new version), and every run of it. The page scrolls inside the host's frame rather than past it, and on a phone its tables restack as rows of labelled fields instead of scrolling sideways. The Instances tab lists every run on this host with status, progress, start time, and elapsed time; opening one shows the run's DAG with each node's live state and elapsed run time, a task table with recorded output, and the run's parameters. The Sessions tab is the index of the child Sessions those runs produced — a multi-task run's container plus one row per task attempt, grouped by the Workspace each Session ran in and opened in the main column, since the workspace sidebar hides subagent Sessions by origin.
 - **The Session surfaces** are the right-sidebar *SOPs* tab and the `done/total` entry in the Session header. They show the runs that belong to that Session, each as a DAG plus one row per task.
 - **The Proposed SOP tab** is the one surface that appears only while a decision is pending: it draws the draft whose review card is currently open, so a dependency graph can be judged as a graph instead of as a table.
 
-The graph is the shared element. It is laid out in levels — roots first, every edge pointing to a later level — so fan-out and fan-in both read without crossings inside a level. State never relies on colour alone: each node carries a glyph (`○` pending, `◐` running, `⏸` waiting for you, `●` done, `✕` failed, `⤼` skipped) and a localized label, and an edge into a running task animates. A node that has been sent back carries its round (`Round 2`) in the corner: the badge is how a rework shows without a back-edge, which a layered layout cannot draw. The toolbar flips the layout between horizontal and vertical, zooms, goes fullscreen, and exports the graph as a PNG.
+The graph is the shared element. It is laid out in levels — roots first, every edge pointing to a later level — so fan-out and fan-in both read without crossings inside a level. State never relies on colour alone: each node carries a glyph (`○` pending, `◐` running, `⏸` waiting for you, `●` done, `✕` failed, `⤼` skipped) and a localized label, and an edge into a running task animates. A run graph also shows each started node's elapsed time, ticking while it runs; a template or draft graph has no run state and shows none. A node that has been sent back carries its round (`Round 2`) in the corner: the badge is how a rework shows without a back-edge, which a layered layout cannot draw. The toolbar flips the layout between horizontal and vertical, zooms, goes fullscreen, and exports the graph as a PNG.
 
 ![State is never colour alone: each of the six states carries a glyph and a localized label](diagrams/states.en.svg)
 
-Where a run lives, and where you watch it, is the next picture — the left half is inside one Session (header entry, right panel, container Session), the right half is the host-wide catalog. The catalog is read-only; a template YAML file can be opened in the system editor.
+Where a run lives, and where you watch it, is the next picture — the left half is inside one Session (header entry, right panel, container Session), the right half is the host-wide catalog. The catalog is read-only for runs; a template's YAML can be edited online as a new version or opened in the system editor.
 
 ![Where a run lives and where you watch it: the Session shows its own runs, the host catalog shows every run](diagrams/surfaces.en.svg)
 
-Nothing here writes. Creating a template, starting a run, and aborting one are agent tools, because a tool call carries the Agent whose Session owns the run — so the browser cannot start work in someone else's conversation. Ask the agent in the conversation:
+Nothing here starts or controls runs. Creating a template, starting a run, and aborting one are agent tools, because a tool call carries the Agent whose Session owns the run — so the browser cannot start work in someone else's conversation. The template page's online YAML save is the one browser write: it appends a version the person is editing directly. Ask the agent in the conversation:
 
 > Create an SOP "tech-article": research the topic, write 800 words from the notes, then fact-check the article. Each step depends on the previous one. Run it now.
 
@@ -38,7 +38,22 @@ When a run starts, that version's tasks are spliced into the same graph under `<
 - Retry, gates, checks, timeouts, concurrency, resume, and abort are all per node, exactly as if the tasks had been written in the parent. A reference cannot set `retry`, `human`, `output`, `checks`, or the runtime fields — declare them on the referenced template's tasks.
 - Write `version` to pin it; omit it and the run pins whatever the template serves when it starts. The run records the resolved versions and its entire expansion, so a later version of the referenced template never rewrites what a finished or resumed run did.
 - Two uses of the same template are two instances with distinct ids and separate frames. They share the run's parameters; give them different upstream tasks, or run them separately, when they need different inputs.
-- Limits: `maxNestedDepth` (3) and `maxExpandedTasks` (128). Cycles, archived targets, and missing versions are refused before the run starts. Conditional routing is out of scope — the expanded graph is static.
+- Limits: `maxNestedDepth` (3) and `maxExpandedTasks` (128). Cycles, archived targets, and missing versions are refused before the run starts. Conditional routing is out of scope — the expanded graph is static except for `foreach` fan-out (below).
+
+## Repeating a flow per item: a foreach fan-out
+
+When the same fixed sequence must run over a list whose length is only known at run time, a task can be a `foreach` reference:
+
+```yaml
+- id: implement
+  foreach:
+    from: design
+    template_id: task-flow
+    version: 3
+  depends_on: [design]
+```
+
+`from` names a `do` task in the same template (listed in `depends_on`), and that task's output is a JSON array of `{"id", "input"}` items. When it settles, the referenced version is expanded once per item under `implement.<item id>.<task>` ids; each instance's entry tasks wait on the fan-out's dependencies and get the item's `input` as `input.entry`. The fan-out node runs nothing: after every instance exit it settles to `{"items":[{"id","outputs":{...}}]}` and releases its dependents. Instances are ordinary tasks — per-item retries, gates, checks, and resume — and appear in the run graph and `instances`. The resolved version is pinned at first expansion. Sending the source back marks the old instances skipped and removes them from the recorded graph before re-expanding; other send-backs keep them. The protocol stays static: this is deferred template expansion, not a runtime-created protocol node (ADR 0015).
 
 ## A template is one scenario's SOP
 
@@ -66,7 +81,7 @@ The review card also carries a **View graph** button: it opens the *Proposed SOP
 
 ## Configuring an SOP
 
-An SOP's configuration is a **YAML file**: each template is one file under `$DSH_HOME/sops` (or the configured `templatesDir`) carrying its versions, tasks, and `defaults`. You can author it by asking the agent, or edit the current version in place — that path deliberately does not bump the version number. The template page's header shows the file's absolute path and can open or reveal it; the **Config** tab shows the version as copyable YAML (the shape `sop_template` accepts) and an effective per-node table.
+An SOP's configuration is a **YAML template document**: each template is one file under `$DSH_HOME/sops` (or the configured `templatesDir`) carrying its versions, tasks, and `defaults`. The same document is what `sop_template` accepts in `preview`/`create`, and what `get`/`list` return. You can author it by asking the agent, edit the YAML online on the template page (saving appends a new version), or edit the current version in place in the file — that path deliberately does not bump the version number. The template page's header shows the file's absolute path and can open or reveal it; the **Config** tab shows the version as editable YAML (the shape `sop_template` accepts), with a save that appends a new version, and an effective per-node table.
 
 Because every expanded task runs in its own Session, every task can run on its own model. The four layers resolve in this order, later winning:
 
@@ -135,6 +150,12 @@ If no card could be shown — a profile without the user-questions service, a ca
 A run parked at a gate survives a restart. The startup repair leaves it alone instead of closing it as `aborted`, and the next decision rebuilds the scheduler from the run's own recorded state under the same run id: finished tasks keep their outputs, the gate still holds, nothing is re-executed. A gated run cannot be resumed, though — resume is for runs that stopped, and a run waiting for you has not.
 
 Each decision is recorded as its own `plugin:dsh-sop/gate` row — opened, approved, or returned with the target, the reason, and the tasks it reset — so the history of who sent what back survives every redraw of the graph. The preview warns about a gate with nothing downstream: it is legal, a person may still review it and send work back, but approving it changes nothing.
+
+## A node can ask its owner in place
+
+A `human: true` gate is not the only way a node gets a person's input. When a node needs answers *before it can finish* — requirement clarification with several rounds of questions — its child Session may call `ask_user_question` as usual. The host refuses that call from a subagent by design (`DELEGATED_CALLER`), so the SOP service shadows the tool in a task child's scope, before its first model step, and forwards the question to the run owner's live root Agent through the same user-questions seam the gate uses. The card appears in the owner's conversation, for the owner to answer; the answer returns as the tool result to the same child Session. The node keeps its context and may ask again in the next round, as many times as it needs.
+
+Nothing is skipped or approved by default. While the card is open the node stays `in_progress`, holds its concurrency slot, and its attempt deadline is paused — the model's timeout budget does not pay for the person's thinking time. A dismissed card or an aborted run resumes the clock. This requires a local continuable subagent provider (the default `spawn` is one) plus the `tools` and `userQuestions` services; an external provider keeps the old behaviour, and the child's own ask is refused rather than treated as an answer. A template that says "there is no interactive channel, run in draft mode" still forbids asking: the node's instruction has to allow it.
 
 ## Check nodes
 

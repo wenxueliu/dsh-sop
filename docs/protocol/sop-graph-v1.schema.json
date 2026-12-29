@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sop-graph:protocol:v1",
+  "title": "SOP Graph Protocol — Version 1",
+  "description": "Machine-readable structure for SOP Graph Protocol version 1 (sop-graph/v1). Structural rules only: node-definition resolution, graph validity rules, identifier semantics, and conformance are normative in sop-graph-v1.md.",
+  "oneOf": [
+    { "$ref": "#/$defs/nodeDefinitionDocument" },
+    { "$ref": "#/$defs/graphDocument" }
+  ],
+  "$defs": {
+    "protocol": {
+      "const": "sop-graph/v1"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "positiveVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "opaqueObject": {
+      "type": "object"
+    },
+    "definitionReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "version": { "$ref": "#/$defs/positiveVersion" }
+      }
+    },
+    "nodeInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "definition"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "definition": { "$ref": "#/$defs/definitionReference" },
+        "config": { "$ref": "#/$defs/opaqueObject" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "nodeDefinitionDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "kind", "id", "version", "spec"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/protocol" },
+        "kind": { "const": "node-definition" },
+        "id": { "$ref": "#/$defs/identifier" },
+        "version": { "$ref": "#/$defs/positiveVersion" },
+        "spec": { "$ref": "#/$defs/opaqueObject" }
+      }
+    },
+    "graphDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "kind", "nodes", "edges"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/protocol" },
+        "kind": { "const": "graph" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/nodeInstance" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/edge" }
+        }
+      }
+    }
+  }
+}

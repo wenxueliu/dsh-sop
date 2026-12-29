@@ -2,7 +2,7 @@
  * The graph one pending `sop_template` confirmation is showing.
  *
  * A create blocks on the user's approval, and the review card in the composer
- * carries the draft as markdown — good for reading a task table, useless for
+ * carries the draft as markdown — good for reading a flat list, useless for
  * judging a DAG. This page type is the graph half: it reads the draft the Host
  * staged for the Session under review and draws it with the same `DagGraph` the
  * templates page uses, so approval and later inspection show identical pictures.
@@ -13,11 +13,12 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import type { PreviewPanelProps } from './contract.ts'
+import type { PreviewPanelProps, Translate } from './contract.ts'
 import { DagGraph } from './DagGraph.tsx'
 import type { DagGraphTask } from './DagGraph.tsx'
 import { fill } from './locales.ts'
-import { readTaskDefinition } from './wire.ts'
+import { definitionMapOf, graphDagTasks, legacyDagTasks } from './template-graph.ts'
+import { readNodeDefinitions, readTaskDefinition, readTemplateGraph } from './wire.ts'
 import type { StagedPreviewView, TaskDefinitionView } from './wire.ts'
 
 /** The pane's load state. */
@@ -65,7 +66,7 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
   }, [sessionId, attempt])
 
   const preview = state.status === 'ready' ? state.preview : undefined
-  const tasks = useMemo(() => (preview === undefined ? [] : previewTasks(preview)), [preview])
+  const tasks = useMemo(() => (preview === undefined ? [] : previewNodes(preview, t)), [preview, t])
 
   if (state.status === 'loading') {
     return <div className="dsh-sop-root"><p className="dsh-sop-pageNote">{t('preview.loading')}</p></div>
@@ -109,39 +110,6 @@ export function PreviewPanel({ t, sessionId }: PreviewPanelProps) {
 }
 
 /**
- * Turn one draft into graph nodes.
- *
- * A draft has no run state, so every node draws as pending; the second line
- * names the authored routing and the side panel carries the full instruction.
- * @param preview - the staged draft.
- * @returns the graph's tasks.
- */
-export function previewTasks(preview: StagedPreviewView): DagGraphTask[] {
-  return preview.draft.tasks.map(task => {
-    const reference = task.subSop
-    const routing = reference === undefined
-      ? [task.agent, task.model].filter((value): value is string => value !== undefined).join(' · ')
-      : `splices ${reference.templateId}${reference.version === undefined ? '' : ` v${String(reference.version)}`}`
-    return {
-      id: task.id,
-      status: 'pending',
-      dependsOn: task.dependsOn,
-      ...routing === '' ? {} : { subtitle: routing },
-      detail: reference === undefined ? task.do : `Splices ${reference.templateId} into this graph when the run starts.`,
-      instruction: task.output ?? firstLine(task),
-    }
-  })
-}
-
-/**
- * @param task - one authored task.
- * @returns its instruction's first line, for a node's subtitle.
- */
-function firstLine(task: TaskDefinitionView): string {
-  return (task.do ?? '').split('\n', 1)[0] ?? ''
-}
-
-/**
  * GET the draft staged for one Session.
  * @param sessionId - the Session under review.
  * @param signal - abort signal for a superseded read.
@@ -158,7 +126,29 @@ async function fetchPreview(sessionId: string, signal: AbortSignal): Promise<Sta
 }
 
 /**
+ * Turn one draft into graph nodes, preferring its graph.
+ *
+ * A draft has no run state, so every node draws as pending; the second line
+ * names the authored definition (`id@vN`) and kind, and the side panel carries
+ * the full instruction. The old task conversion remains the fallback for a
+ * draft with no readable graph.
+ * @param preview - the staged draft.
+ * @param t - translator.
+ * @returns the graph's nodes.
+ */
+export function previewNodes(preview: StagedPreviewView, t: Translate): DagGraphTask[] {
+  if (preview.draft.graph !== undefined) {
+    return graphDagTasks(preview.draft.graph, definitionMapOf(preview.draft), t)
+  }
+  return legacyDagTasks(preview.draft.tasks)
+}
+
+/**
  * Narrow the preview route's payload.
+ *
+ * The graph and its definitions are the primary draft data; a graph-only draft
+ * reads, and its task list stays empty. The old task-only draft still reads as
+ * a fallback. A draft with neither is not a preview.
  * @param value - parsed JSON from the Host route.
  * @returns the preview, or `undefined` when the payload says nothing is staged.
  */
@@ -172,20 +162,24 @@ export function readPreview(value: unknown): StagedPreviewView | undefined {
   if (typeof draft !== 'object' || draft === null || typeof target !== 'object' || target === null) return undefined
   const draftRecord = draft as Record<string, unknown>
   const targetRecord = target as Record<string, unknown>
-  if (typeof draftRecord.name !== 'string' || !Array.isArray(draftRecord.tasks)) return undefined
-  const version = typeof targetRecord.version === 'number' ? targetRecord.version : 1
+  if (typeof draftRecord.name !== 'string') return undefined
+  const graph = readTemplateGraph(draftRecord.graph)
+  const definitions = readNodeDefinitions(draftRecord.definitions)
   const tasks: TaskDefinitionView[] = []
-  for (const entry of draftRecord.tasks) {
+  for (const entry of Array.isArray(draftRecord.tasks) ? draftRecord.tasks : []) {
     const task = readTaskDefinition(entry)
     if (task !== undefined) tasks.push(task)
   }
-  if (tasks.length === 0) return undefined
+  if (graph === undefined && tasks.length === 0) return undefined
+  const version = typeof targetRecord.version === 'number' ? targetRecord.version : 1
   return {
     previewId: typeof record.previewId === 'string' ? record.previewId : 'preview',
     stagedAt: typeof record.stagedAt === 'number' ? record.stagedAt : 0,
     draft: {
       name: draftRecord.name,
       tasks,
+      ...graph === undefined ? {} : { graph },
+      ...definitions === undefined ? {} : { definitions },
       ...typeof draftRecord.description === 'string' ? { description: draftRecord.description } : {},
     },
     target: {

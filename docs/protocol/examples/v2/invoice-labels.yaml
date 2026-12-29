@@ -1,0 +1,9 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: invoice-labels
+version: 1
+spec:
+  do: |
+    Provide the label vocabulary "billing" and "support" used by invoice
+    classification and review.
+  output: The label vocabulary.

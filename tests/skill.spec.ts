@@ -48,7 +48,7 @@ const defaults = {
   maxNestedDepth: 3,
   maxExpandedTasks: 128,
   allowScriptChecks: false,
-  maxCheckReturns: 3,
+  maxCheckRepairs: 3,
   maxParallelChecks: 4,
   maxCheckTimeoutMs: 600_000,
 }
@@ -92,6 +92,8 @@ describe('the bundled sop skill', () => {
     expect(content).toContain('SOP_PROVIDER_UNAVAILABLE')
     expect(content).toContain('SOP_CAPABILITY_UNAVAILABLE')
     expect(content).toContain('Do not guess')
+    expect(content).toContain('sop-graph/v2')
+    expect(content).toContain('Node Report')
   })
 
   it('registers one bundled model-invocable candidate named sop', async () => {

@@ -1,0 +1,17 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: router
+version: 1
+inputs:
+  - value
+outputs:
+  - result
+routes:
+  - left
+  - right
+spec:
+  do: |
+    Inspect the input value. If it contains the word "urgent", choose route
+    "left"; otherwise choose route "right". Return that route together with
+    a short text result.
+  output: The chosen route and a short text result.

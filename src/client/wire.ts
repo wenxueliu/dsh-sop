@@ -14,7 +14,7 @@ export type TaskStatus = 'pending' | 'in_progress' | 'awaiting_human' | 'done' |
  * Run state carried by the projection; the view-only `interrupted` and
  * `awaiting_human` never cross the wire — `gates` is what says a run is waiting.
  */
-export type RunStatus = 'running' | 'succeeded' | 'failed' | 'aborted'
+export type RunStatus = 'running' | 'succeeded' | 'failed' | 'aborted' | 'interrupted'
 
 /** The classified envelope behind one failed attempt, as the Host records it. */
 export interface FailureView {
@@ -59,6 +59,43 @@ export interface VerdictView {
   /** Set when the check could not deliver a verdict at all. */
   mechanical?: string
   round?: number
+}
+
+/** One internal capability invocation made inside a node Attempt. */
+export interface InvocationView {
+  invocationId: string
+  parentNodeId: string
+  attemptId: string
+  target: { definition: { id: string; version: number } } | { template: { templateId: string; version?: number } }
+  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'waiting_human'
+  startedAt: number
+  endedAt?: number
+  error?: string
+  output?: string
+  nodes?: Record<string, Record<string, unknown>>
+}
+
+/** One artifact revision published by an accepted Attempt. */
+export interface ArtifactRevisionView {
+  revisionId: string
+  nodeId: string
+  attemptId: string
+  path: string
+  sha256?: string
+  publishedAt: number
+  supersedes?: string
+}
+
+/** One Coordinator notification-outbox event. */
+export interface NotificationView {
+  eventId: string
+  kind: string
+  runId: string
+  nodeId?: string
+  ownerId?: string
+  payload: unknown
+  createdAt: number
+  dedupKey: string
 }
 
 /** One task of a projected run. */
@@ -207,18 +244,155 @@ export interface RetryPolicyView {
 /** A template version's shared runtime defaults, as the browser reads them. */
 export interface TaskDefaultsView {
   provider?: string
+  /** Subagent execution backend for verifier children and capability calls. */
+  agent?: string
   model?: string
   reasoningEffort?: string
   maxTokens?: number
   agentPreset?: string
   /** Retry policy every task without its own inherits. */
   retry?: RetryPolicyView
+  /** Automatic repair invocations one check group may spend before its Gate. */
+  repairBudget?: number
+  /** Parallel verifiers inside one check node. */
+  checkParallelism?: number
+  /** Deadline for one verifier, capped by the host. */
+  checkTimeoutMs?: number
+}
+
+/** One exact node-definition reference. */
+export interface DefinitionRefView {
+  id: string
+  version: number
+}
+
+/** One target of a node's failure route. */
+export type FailureTargetView =
+  | { kind: 'node'; node: string }
+  | { kind: 'definition'; definition: DefinitionRefView }
+  | { kind: 'template'; templateId: string; version?: number }
+
+/** One named failure route and its targets. */
+export interface FailureRouteView {
+  id: string
+  targets: FailureTargetView[]
+}
+
+/** One failure cause declared by a model verifier. */
+export interface CheckCauseDefinitionView {
+  id: string
+  when: string
+  failureRoute?: string
+}
+
+/** One verifier in a check node definition. */
+export interface CheckDefinitionView {
+  id: string
+  kind: 'model' | 'script'
+  rubric?: string
+  causes?: CheckCauseDefinitionView[]
+  failureRoute?: string
+  run?: string
+  workdir?: string
+  timeoutMs?: number
+  agent?: string
+  model?: string
+  reasoningEffort?: string
+  maxTokens?: number
+  agentPreset?: string
+}
+
+/** The implementation behavior of one node definition. */
+export interface NodeSpecView {
+  kind: 'agent' | 'check' | 'template' | 'foreach'
+  do?: string
+  output?: string
+  acceptance?: string
+  checks?: CheckDefinitionView[]
+  failureRoutes?: FailureRouteView[]
+  templateId?: string
+  version?: number
+  from?: string
+}
+
+/** One immutable node definition version, as the browser displays it. */
+export interface NodeDefinitionView {
+  id: string
+  version: number
+  inputs?: string[]
+  outputs?: string[]
+  routes?: string[]
+  dependencies?: DefinitionRefView[]
+  spec: NodeSpecView
+}
+
+/** Per-instance runtime overrides authored on a graph node. */
+export interface TemplateNodeConfigView {
+  provider?: string
+  agent?: string
+  model?: string
+  reasoningEffort?: string
+  maxTokens?: number
+  agentPreset?: string
+  retry?: RetryPolicyView
+  human?: boolean
+  repairBudget?: number
+  checkParallelism?: number
+  checkTimeoutMs?: number
+  failureRoutes?: FailureRouteView[]
+}
+
+/** One node instance in an authored graph. */
+export interface TemplateGraphNodeView {
+  id: string
+  definition: DefinitionRefView
+  config?: TemplateNodeConfigView
+}
+
+/** One settlement outcome an edge can activate on. */
+export type TemplateEdgeOutcomeView = 'success' | 'failure' | 'not_selected' | 'blocked'
+
+/** What makes an edge active after its source settles. */
+export interface TemplateEdgeActivationView {
+  outcomes?: TemplateEdgeOutcomeView[]
+  routes?: string[]
+}
+
+/** One output-to-input port binding carried by an active edge. */
+export interface TemplateEdgeBindingView {
+  output: string
+  input: string
+}
+
+/** One authored edge between two graph nodes. */
+export interface TemplateGraphEdgeView {
+  from: string
+  to: string
+  activation?: TemplateEdgeActivationView
+  bindings?: TemplateEdgeBindingView[]
+}
+
+/** The `sop-graph/v2` graph wrapped by one template version. */
+export interface TemplateGraphView {
+  protocol: string
+  kind: string
+  nodes: TemplateGraphNodeView[]
+  edges: TemplateGraphEdgeView[]
 }
 
 /** One immutable template version. */
 export interface TemplateVersionView {
   version: number
+  /**
+   * Graph-derived task rows, kept for the run-side views and old payloads.
+   * Empty for a graph-only payload; the template page must not rely on it while
+   * `graph` is readable.
+   */
   tasks: TaskDefinitionView[]
+  /** The authored graph nodes and edges: the template page's primary data. */
+  graph?: TemplateGraphView
+  /** The node definitions referenced by this version, with their behavior. */
+  definitions?: NodeDefinitionView[]
   /** Defaults this version's tasks inherit for unset runtime fields. */
   defaults?: TaskDefaultsView
   /** Epoch milliseconds the version was committed, when the Host reports it. */
@@ -236,6 +410,8 @@ export interface TemplateSummaryView {
   versions: TemplateVersionView[]
   /** Whether the template is retired: it refuses new runs until unarchived. */
   archived?: boolean
+  /** The editable final-design authoring YAML per version. */
+  documents?: Record<number, string>
 }
 
 /** One task's resolved child configuration, as a run recorded it. */
@@ -286,6 +462,16 @@ export interface IndexedTaskView {
   owner?: string
   /** Instance path the task was spliced under; absent for the root template's own tasks. */
   instance?: string
+  /** The failure route selected by a check or failure settlement. */
+  failureRoute?: string
+  /** The settled node outputs, as the final Coordinator record carries them. */
+  outputs?: unknown
+  /** Automatic repair invocations this check group spent. */
+  repairsSpent?: number
+  /** Capability invocations made by this node's Attempts. */
+  invocations?: InvocationView[]
+  /** Artifact revisions this node published. */
+  artifacts?: ArtifactRevisionView[]
 }
 
 /** One run of the host-wide catalog. */
@@ -309,6 +495,12 @@ export interface IndexedRunView {
   resumedFrom?: string
   /** Template versions spliced into this run; absent for a hand-written graph. */
   instances?: RunInstanceView[]
+  /** Capability invocations made inside this run's node Attempts. */
+  invocations?: InvocationView[]
+  /** Artifact revisions published by this run. */
+  artifacts?: ArtifactRevisionView[]
+  /** Coordinator outbox events for this run. */
+  notifications?: NotificationView[]
   tasks: IndexedTaskView[]
 }
 
@@ -342,6 +534,8 @@ export interface StagedPreviewView {
     name: string
     description?: string
     tasks: TaskDefinitionView[]
+    graph?: TemplateGraphView
+    definitions?: NodeDefinitionView[]
   }
   target: {
     /** Version the draft would be committed as. */
@@ -368,7 +562,7 @@ function ownerText(value: unknown): string | undefined {
 }
 
 const TASK_STATUSES: ReadonlySet<string> = new Set(['pending', 'in_progress', 'awaiting_human', 'done', 'failed', 'skipped'])
-const RUN_STATUSES: ReadonlySet<string> = new Set(['running', 'succeeded', 'failed', 'aborted'])
+const RUN_STATUSES: ReadonlySet<string> = new Set(['running', 'succeeded', 'failed', 'aborted', 'interrupted'])
 const FAILURE_KINDS: ReadonlySet<string> = new Set(['HARD', 'SILENT', 'CASCADE', 'LOOP'])
 const FAILURE_SEVERITIES: ReadonlySet<string> = new Set(['LOW', 'MEDIUM', 'HIGH'])
 
@@ -763,6 +957,93 @@ function readTask(value: unknown): TaskView | undefined {
   }
 }
 
+function readInvocationTarget(value: unknown): InvocationView['target'] | undefined {
+  if (!isRecord(value)) return undefined
+  if (isRecord(value.definition)) {
+    const id = text(value.definition.id)
+    const version = count(value.definition.version)
+    if (id !== undefined && version !== undefined) return { definition: { id, version } }
+  }
+  if (isRecord(value.template)) {
+    const templateId = text(value.template.templateId) ?? text(value.template.template_id)
+    const version = count(value.template.version)
+    if (templateId !== undefined) return { template: { templateId, ...version === undefined ? {} : { version } } }
+  }
+  return undefined
+}
+
+function readInvocations(value: unknown): InvocationView[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const invocations: InvocationView[] = []
+  for (const entry of value) {
+    if (!isRecord(entry)) continue
+    const invocationId = text(entry.invocationId)
+    const parentNodeId = text(entry.parentNodeId)
+    const attemptId = text(entry.attemptId)
+    const status = text(entry.status)
+    const startedAt = count(entry.startedAt)
+    const target = readInvocationTarget(entry.target)
+    if (invocationId === undefined || parentNodeId === undefined || attemptId === undefined
+      || status === undefined || startedAt === undefined || target === undefined) continue
+    const endedAt = count(entry.endedAt)
+    const error = text(entry.error)
+    const output = text(entry.output)
+    invocations.push({
+      invocationId, parentNodeId, attemptId, target,
+      status: status as InvocationView['status'], startedAt,
+      ...endedAt === undefined ? {} : { endedAt },
+      ...error === undefined ? {} : { error },
+      ...output === undefined ? {} : { output },
+      ...isRecord(entry.nodes) ? { nodes: entry.nodes as Record<string, Record<string, unknown>> } : {},
+    })
+  }
+  return invocations.length === 0 ? undefined : invocations
+}
+
+function readArtifacts(value: unknown): ArtifactRevisionView[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const artifacts: ArtifactRevisionView[] = []
+  for (const entry of value) {
+    if (!isRecord(entry)) continue
+    const revisionId = text(entry.revisionId)
+    const nodeId = text(entry.nodeId)
+    const attemptId = text(entry.attemptId)
+    const path = text(entry.path)
+    const publishedAt = count(entry.publishedAt)
+    if (revisionId === undefined || nodeId === undefined || attemptId === undefined || text(entry.path) === undefined || publishedAt === undefined) continue
+    const sha256 = text(entry.sha256)
+    const supersedes = text(entry.supersedes)
+    artifacts.push({
+      revisionId, nodeId, attemptId, path: path as string, publishedAt,
+      ...sha256 === undefined ? {} : { sha256 },
+      ...supersedes === undefined ? {} : { supersedes },
+    })
+  }
+  return artifacts.length === 0 ? undefined : artifacts
+}
+
+function readNotifications(value: unknown): NotificationView[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const events: NotificationView[] = []
+  for (const entry of value) {
+    if (!isRecord(entry)) continue
+    const eventId = text(entry.eventId)
+    const kind = text(entry.kind)
+    const runId = text(entry.runId)
+    const createdAt = count(entry.createdAt)
+    const dedupKey = text(entry.dedupKey)
+    if (eventId === undefined || kind === undefined || runId === undefined || createdAt === undefined || dedupKey === undefined) continue
+    const nodeId = text(entry.nodeId)
+    const ownerId = text(entry.ownerId)
+    events.push({
+      eventId, kind, runId, payload: entry.payload, createdAt, dedupKey,
+      ...nodeId === undefined ? {} : { nodeId },
+      ...ownerId === undefined ? {} : { ownerId },
+    })
+  }
+  return events.length === 0 ? undefined : events
+}
+
 /**
  * Narrow a catalog task row.
  * @param value - one entry of a run's `tasks`.
@@ -790,6 +1071,10 @@ function readIndexedTask(value: unknown): IndexedTaskView | undefined {
   const instance = text(value.instance)
   const returns = count(value.returns)
   const verdicts = readVerdicts(value.verdicts)
+  const failureRoute = text(value.failureRoute)
+  const repairsSpent = count(value.repairsSpent)
+  const invocations = readInvocations(value.invocations)
+  const artifacts = readArtifacts(value.artifacts)
   return {
     id,
     status: status as TaskStatus,
@@ -814,6 +1099,11 @@ function readIndexedTask(value: unknown): IndexedTaskView | undefined {
     ...verdicts === undefined ? {} : { verdicts },
     ...owner === undefined ? {} : { owner },
     ...instance === undefined ? {} : { instance },
+    ...failureRoute === undefined ? {} : { failureRoute },
+    ...value.outputs === undefined ? {} : { outputs: value.outputs },
+    ...repairsSpent === undefined ? {} : { repairsSpent },
+    ...invocations === undefined ? {} : { invocations },
+    ...artifacts === undefined ? {} : { artifacts },
   }
 }
 
@@ -846,6 +1136,9 @@ export function readIndexedRun(value: unknown): IndexedRunView | undefined {
   const containerSessionId = text(value.containerSessionId)
   const resumedFrom = text(value.resumedFrom)
   const instances = readInstances(value.instances)
+  const invocations = readInvocations(value.invocations)
+  const artifacts = readArtifacts(value.artifacts)
+  const notifications = readNotifications(value.notifications)
   return {
     runId,
     sessionId,
@@ -861,6 +1154,9 @@ export function readIndexedRun(value: unknown): IndexedRunView | undefined {
     ...containerSessionId === undefined ? {} : { containerSessionId },
     ...resumedFrom === undefined ? {} : { resumedFrom },
     ...instances.length === 0 ? {} : { instances },
+    ...invocations === undefined ? {} : { invocations },
+    ...artifacts === undefined ? {} : { artifacts },
+    ...notifications === undefined ? {} : { notifications },
     tasks,
   }
 }
@@ -977,25 +1273,341 @@ export function readTaskDefinition(value: unknown): TaskDefinitionView | undefin
 }
 
 /**
+ * Narrow one exact node-definition reference.
+ * @param value - the raw `{ id, version }`.
+ * @returns the reference, or `undefined` when either field is unusable.
+ */
+function readDefinitionRef(value: unknown): DefinitionRefView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = text(value.id)
+  const version = count(value.version)
+  return id === undefined || version === undefined ? undefined : { id, version }
+}
+
+/**
+ * Narrow a retry policy authored in the model's snake_case shape.
+ * @param value - the raw `retry` object.
+ * @returns the policy, or `undefined` when it sets no field.
+ */
+function readModelRetryPolicy(value: unknown): RetryPolicyView | undefined {
+  if (!isRecord(value)) return undefined
+  const maxAttempts = count(value.max_attempts) ?? count(value.maxAttempts)
+  const backoffMs = count(value.backoff_ms) ?? count(value.backoffMs)
+  const maxBackoffMs = count(value.max_backoff_ms) ?? count(value.maxBackoffMs)
+  if (maxAttempts === undefined && backoffMs === undefined && maxBackoffMs === undefined) return undefined
+  return {
+    ...maxAttempts === undefined ? {} : { maxAttempts },
+    ...backoffMs === undefined ? {} : { backoffMs },
+    ...maxBackoffMs === undefined ? {} : { maxBackoffMs },
+  }
+}
+
+/**
+ * Narrow one failure target.
+ * @param value - `{ node }`, `{ definition }`, or `{ template }`.
+ * @returns the target, or `undefined` when it names nothing.
+ */
+function readFailureTarget(value: unknown): FailureTargetView | undefined {
+  if (!isRecord(value)) return undefined
+  const node = text(value.node)
+  if (node !== undefined) return { kind: 'node', node }
+  const definition = readDefinitionRef(value.definition)
+  if (definition !== undefined) return { kind: 'definition', definition }
+  if (isRecord(value.template)) {
+    const templateId = text(value.template.template_id) ?? text(value.template.templateId)
+    const version = count(value.template.version)
+    if (templateId !== undefined) {
+      return { kind: 'template', templateId, ...version === undefined ? {} : { version } }
+    }
+  }
+  return undefined
+}
+
+/**
+ * Narrow a node's failure routes.
+ * @param value - the raw `failure_routes` array.
+ * @returns the routes, or `undefined` when none are usable.
+ */
+function readFailureRoutes(value: unknown): FailureRouteView[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const routes: FailureRouteView[] = []
+  for (const entry of value) {
+    if (!isRecord(entry)) continue
+    const id = text(entry.id)
+    const targets = Array.isArray(entry.targets)
+      ? entry.targets.flatMap(target => {
+        const parsed = readFailureTarget(target)
+        return parsed === undefined ? [] : [parsed]
+      })
+      : []
+    if (id === undefined || targets.length === 0) continue
+    routes.push({ id, targets })
+  }
+  return routes.length === 0 ? undefined : routes
+}
+
+/**
+ * Narrow one node's per-instance config.
+ * @param value - the raw `config` object.
+ * @returns the config fields that are present, or `undefined` when empty.
+ */
+function readNodeConfig(value: unknown): TemplateNodeConfigView | undefined {
+  if (!isRecord(value)) return undefined
+  const provider = text(value.provider)
+  const agent = text(value.agent)
+  const model = text(value.model)
+  const reasoningEffort = text(value.reasoning_effort) ?? text(value.reasoningEffort)
+  const maxTokens = count(value.max_tokens) ?? count(value.maxTokens)
+  const agentPreset = text(value.agent_preset) ?? text(value.agentPreset)
+  const retry = readModelRetryPolicy(value.retry)
+  const repairBudget = count(value.repair_budget) ?? count(value.repairBudget)
+  const checkParallelism = count(value.check_parallelism) ?? count(value.checkParallelism)
+  const checkTimeoutMs = count(value.check_timeout_ms) ?? count(value.checkTimeoutMs)
+  const failureRoutes = readFailureRoutes(value.failure_routes ?? value.failureRoutes)
+  const config: TemplateNodeConfigView = {
+    ...provider === undefined ? {} : { provider },
+    ...agent === undefined ? {} : { agent },
+    ...model === undefined ? {} : { model },
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    ...maxTokens === undefined ? {} : { maxTokens },
+    ...agentPreset === undefined ? {} : { agentPreset },
+    ...retry === undefined ? {} : { retry },
+    ...value.human === true ? { human: true } : {},
+    ...repairBudget === undefined ? {} : { repairBudget },
+    ...checkParallelism === undefined ? {} : { checkParallelism },
+    ...checkTimeoutMs === undefined ? {} : { checkTimeoutMs },
+    ...failureRoutes === undefined ? {} : { failureRoutes },
+  }
+  return Object.keys(config).length === 0 ? undefined : config
+}
+
+/**
+ * Narrow one verifier definition.
+ * @param value - a `spec.checks` entry.
+ * @returns the verifier, or `undefined` when its kind is unknown.
+ */
+function readCheckDefinition(value: unknown): CheckDefinitionView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = text(value.id)
+  const kind = text(value.kind)
+  if (id === undefined || (kind !== 'model' && kind !== 'script')) return undefined
+  const causes = Array.isArray(value.causes)
+    ? value.causes.flatMap(cause => {
+      if (!isRecord(cause)) return []
+      const causeId = text(cause.id)
+      const when = text(cause.when)
+      if (causeId === undefined || when === undefined) return []
+      const failureRoute = text(cause.failure_route) ?? text(cause.failureRoute)
+      return [{ id: causeId, when, ...failureRoute === undefined ? {} : { failureRoute } }]
+    })
+    : undefined
+  const failureRoute = text(value.failure_route) ?? text(value.failureRoute)
+  const rubric = text(value.rubric)
+  const run = text(value.run)
+  const workdir = text(value.workdir)
+  const timeoutMs = count(value.timeout_ms) ?? count(value.timeoutMs)
+  const agent = text(value.agent)
+  const model = text(value.model)
+  const reasoningEffort = text(value.reasoning_effort) ?? text(value.reasoningEffort)
+  const maxTokens = count(value.max_tokens) ?? count(value.maxTokens)
+  const agentPreset = text(value.agent_preset) ?? text(value.agentPreset)
+  return {
+    id,
+    kind,
+    ...rubric === undefined ? {} : { rubric },
+    ...causes === undefined || causes.length === 0 ? {} : { causes },
+    ...failureRoute === undefined ? {} : { failureRoute },
+    ...run === undefined ? {} : { run },
+    ...workdir === undefined ? {} : { workdir },
+    ...timeoutMs === undefined ? {} : { timeoutMs },
+    ...agent === undefined ? {} : { agent },
+    ...model === undefined ? {} : { model },
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    ...maxTokens === undefined ? {} : { maxTokens },
+    ...agentPreset === undefined ? {} : { agentPreset },
+  }
+}
+
+/**
+ * Narrow one node definition's behavior.
+ * @param value - the raw `spec` object.
+ * @returns the spec, or `undefined` when its kind is unknown.
+ */
+function readNodeSpec(value: unknown): NodeSpecView | undefined {
+  if (!isRecord(value)) return undefined
+  const kind = text(value.kind)
+  if (kind !== 'agent' && kind !== 'check' && kind !== 'template' && kind !== 'foreach') return undefined
+  const doText = text(value.do)
+  const output = text(value.output)
+  const acceptance = text(value.acceptance)
+  const checks = Array.isArray(value.checks)
+    ? value.checks.flatMap(check => {
+      const parsed = readCheckDefinition(check)
+      return parsed === undefined ? [] : [parsed]
+    })
+    : []
+  const failureRoutes = readFailureRoutes(value.failure_routes ?? value.failureRoutes)
+  const templateId = text(value.template_id) ?? text(value.templateId)
+  const version = count(value.version)
+  const from = text(value.from)
+  return {
+    kind,
+    ...doText === undefined ? {} : { do: doText },
+    ...output === undefined ? {} : { output },
+    ...acceptance === undefined ? {} : { acceptance },
+    ...checks.length === 0 ? {} : { checks },
+    ...failureRoutes === undefined ? {} : { failureRoutes },
+    ...templateId === undefined ? {} : { templateId },
+    ...version === undefined ? {} : { version },
+    ...from === undefined ? {} : { from },
+  }
+}
+
+/**
+ * Narrow one node definition version.
+ * @param value - an entry of a version's `definitions` array.
+ * @returns the definition, or `undefined` when its identity or spec is unusable.
+ */
+function readNodeDefinition(value: unknown): NodeDefinitionView | undefined {
+  if (!isRecord(value)) return undefined
+  const id = text(value.id)
+  const version = count(value.version)
+  const spec = readNodeSpec(value.spec)
+  if (id === undefined || version === undefined || spec === undefined) return undefined
+  const inputs = strings(value.inputs)
+  const outputs = strings(value.outputs)
+  const routes = strings(value.routes)
+  const dependencies = Array.isArray(value.dependencies)
+    ? value.dependencies.flatMap(dependency => {
+      const parsed = readDefinitionRef(dependency)
+      return parsed === undefined ? [] : [parsed]
+    })
+    : []
+  return {
+    id,
+    version,
+    ...inputs.length === 0 ? {} : { inputs },
+    ...outputs.length === 0 ? {} : { outputs },
+    ...routes.length === 0 ? {} : { routes },
+    ...dependencies.length === 0 ? {} : { dependencies },
+    spec,
+  }
+}
+
+/**
+ * Narrow a version's referenced node definitions.
+ * @param value - the raw `definitions` array.
+ * @returns every readable definition, or `undefined` when none is usable.
+ */
+export function readNodeDefinitions(value: unknown): NodeDefinitionView[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const definitions: NodeDefinitionView[] = []
+  for (const entry of value) {
+    const parsed = readNodeDefinition(entry)
+    if (parsed !== undefined) definitions.push(parsed)
+  }
+  return definitions.length === 0 ? undefined : definitions
+}
+
+/**
+ * Narrow one authored graph.
+ *
+ * Nodes and edges are checked independently: a malformed node drops only
+ * itself, and a malformed edge rule (activation outcome, binding) drops only
+ * that field. A graph with no readable node is not a readable graph.
+ * @param value - the raw `sop-graph/v2` document.
+ * @returns the graph, or `undefined` when it has no readable nodes.
+ */
+export function readTemplateGraph(value: unknown): TemplateGraphView | undefined {
+  if (!isRecord(value) || !Array.isArray(value.nodes)) return undefined
+  const nodes: TemplateGraphNodeView[] = []
+  for (const entry of value.nodes) {
+    if (!isRecord(entry)) continue
+    const id = text(entry.id)
+    const definition = readDefinitionRef(entry.definition)
+    if (id === undefined || definition === undefined) continue
+    const config = readNodeConfig(entry.config)
+    nodes.push({ id, definition, ...config === undefined ? {} : { config } })
+  }
+  if (nodes.length === 0) return undefined
+  const edges: TemplateGraphEdgeView[] = []
+  for (const entry of Array.isArray(value.edges) ? value.edges : []) {
+    if (!isRecord(entry)) continue
+    const from = text(entry.from)
+    const to = text(entry.to)
+    if (from === undefined || to === undefined) continue
+    const activation = readEdgeActivation(entry.activation)
+    const bindings = Array.isArray(entry.bindings)
+      ? entry.bindings.flatMap(binding => {
+        if (!isRecord(binding)) return []
+        const output = text(binding.output)
+        const input = text(binding.input)
+        return output === undefined || input === undefined ? [] : [{ output, input }]
+      })
+      : []
+    edges.push({
+      from,
+      to,
+      ...activation === undefined ? {} : { activation },
+      ...bindings.length === 0 ? {} : { bindings },
+    })
+  }
+  return {
+    protocol: text(value.protocol) ?? 'sop-graph/v2',
+    kind: text(value.kind) ?? 'graph',
+    nodes,
+    edges,
+  }
+}
+
+const EDGE_OUTCOMES: ReadonlySet<string> = new Set(['success', 'failure', 'not_selected', 'blocked'])
+
+/**
+ * Narrow an edge's activation rule.
+ * @param value - the raw `activation` object.
+ * @returns the rule with only declared outcomes/routes, or `undefined` when empty.
+ */
+function readEdgeActivation(value: unknown): TemplateEdgeActivationView | undefined {
+  if (!isRecord(value)) return undefined
+  const outcomes = Array.isArray(value.outcomes)
+    ? strings(value.outcomes).filter(outcome => EDGE_OUTCOMES.has(outcome)) as TemplateEdgeOutcomeView[]
+    : []
+  const routes = strings(value.routes)
+  if (outcomes.length === 0 && routes.length === 0) return undefined
+  return {
+    ...outcomes.length === 0 ? {} : { outcomes },
+    ...routes.length === 0 ? {} : { routes },
+  }
+}
+
+/**
  * Narrow one template version.
+ *
+ * A version is readable when it offers a readable graph (`nodes` non-empty) or
+ * a readable task list, so a graph-only payload keeps its tasks empty and an
+ * old task-only payload still reads.
  * @param value - one entry of a template's `versions`.
- * @returns the version, or `undefined` when it has no usable task list.
+ * @returns the version, or `undefined` when it has neither graph nor tasks.
  */
 function readTemplateVersion(value: unknown): TemplateVersionView | undefined {
   if (!isRecord(value)) return undefined
   const version = count(value.version)
-  if (version === undefined || !Array.isArray(value.tasks)) return undefined
+  if (version === undefined) return undefined
+  const graph = readTemplateGraph(value.graph)
   const tasks: TaskDefinitionView[] = []
-  for (const entry of value.tasks) {
+  for (const entry of Array.isArray(value.tasks) ? value.tasks : []) {
     const task = readTaskDefinition(entry)
     if (task !== undefined) tasks.push(task)
   }
-  if (tasks.length === 0) return undefined
+  if (graph === undefined && tasks.length === 0) return undefined
   const createdAt = count(value.createdAt)
   const defaults = readDefaults(value.defaults)
+  const definitions = readNodeDefinitions(value.definitions)
   return {
     version,
     tasks,
+    ...graph === undefined ? {} : { graph },
+    ...definitions === undefined ? {} : { definitions },
     ...defaults === undefined ? {} : { defaults },
     ...createdAt === undefined ? {} : { createdAt },
   }
@@ -1009,20 +1621,29 @@ function readTemplateVersion(value: unknown): TemplateVersionView | undefined {
 function readDefaults(value: unknown): TaskDefaultsView | undefined {
   if (!isRecord(value)) return undefined
   const provider = text(value.provider)
+  const agent = text(value.agent)
   const model = text(value.model)
-  const reasoningEffort = text(value.reasoningEffort)
-  const maxTokens = count(value.maxTokens)
-  const agentPreset = text(value.agentPreset)
-  const retry = readRetryPolicy(value.retry)
-  if (provider === undefined && model === undefined && reasoningEffort === undefined
-    && maxTokens === undefined && agentPreset === undefined && retry === undefined) return undefined
+  const reasoningEffort = text(value.reasoningEffort) ?? text(value.reasoning_effort)
+  const maxTokens = count(value.maxTokens) ?? count(value.max_tokens)
+  const agentPreset = text(value.agentPreset) ?? text(value.agent_preset)
+  const retry = readModelRetryPolicy(value.retry)
+  const repairBudget = count(value.repairBudget) ?? count(value.repair_budget)
+  const checkParallelism = count(value.checkParallelism) ?? count(value.check_parallelism)
+  const checkTimeoutMs = count(value.checkTimeoutMs) ?? count(value.check_timeout_ms)
+  if (provider === undefined && agent === undefined && model === undefined && reasoningEffort === undefined
+    && maxTokens === undefined && agentPreset === undefined && retry === undefined
+    && repairBudget === undefined && checkParallelism === undefined && checkTimeoutMs === undefined) return undefined
   return {
     ...provider === undefined ? {} : { provider },
+    ...agent === undefined ? {} : { agent },
     ...model === undefined ? {} : { model },
     ...reasoningEffort === undefined ? {} : { reasoningEffort },
     ...maxTokens === undefined ? {} : { maxTokens },
     ...agentPreset === undefined ? {} : { agentPreset },
     ...retry === undefined ? {} : { retry },
+    ...repairBudget === undefined ? {} : { repairBudget },
+    ...checkParallelism === undefined ? {} : { checkParallelism },
+    ...checkTimeoutMs === undefined ? {} : { checkTimeoutMs },
   }
 }
 
@@ -1063,6 +1684,13 @@ export function readTemplate(value: unknown): TemplateSummaryView | undefined {
   if (versions.length === 0) return undefined
   const description = text(value.description)
   const file = text(value.file)
+  const documents: Record<number, string> = {}
+  if (isRecord(value.documents)) {
+    for (const [key, document] of Object.entries(value.documents)) {
+      const version = count(key)
+      if (version !== undefined && typeof document === 'string') documents[version] = document
+    }
+  }
   return {
     id,
     name,
@@ -1071,6 +1699,7 @@ export function readTemplate(value: unknown): TemplateSummaryView | undefined {
     ...description === undefined ? {} : { description },
     ...file === undefined ? {} : { file },
     ...value.archived === true ? { archived: true } : {},
+    ...Object.keys(documents).length === 0 ? {} : { documents },
   }
 }
 

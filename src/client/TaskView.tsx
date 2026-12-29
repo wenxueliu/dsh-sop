@@ -296,6 +296,35 @@ export function TaskView({
             </section>
           )}
 
+          {task.invocations === undefined || task.invocations.length === 0 ? null : (
+            <section className="dsh-sop-section">
+              <header className="dsh-sop-sectionHead">
+                <h2 className="dsh-sop-sectionTitle">{t('task.invocations')}</h2>
+                <p className="dsh-sop-sectionHint">{t('task.invocationsHint')}</p>
+              </header>
+              <ul className="dsh-sop-checks">
+                {task.invocations.map(invocation => (
+                  <li key={invocation.invocationId} className="dsh-sop-check">
+                    <div className="dsh-sop-checkHead">
+                      <span className="dsh-sop-mono">{invocation.invocationId}</span>
+                      <span className="dsh-sop-tag">{invocation.status}</span>
+                      <span className="dsh-sop-tag">{t('task.invocationTarget')}: {invocationTargetLabel(invocation)}</span>
+                    </div>
+                    {invocation.error === undefined ? null : <p className="dsh-sop-error">{invocation.error}</p>}
+                    {invocation.output === undefined ? null : <pre className="dsh-sop-pre">{invocation.output}</pre>}
+                    {invocation.nodes === undefined
+                      ? null
+                      : (
+                        <p className="dsh-sop-pageNote">
+                          {t('task.invocationNested')}: {Object.keys(invocation.nodes).join(', ')}
+                        </p>
+                      )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="dsh-sop-section">
             <header className="dsh-sop-sectionHead">
               <h2 className="dsh-sop-sectionTitle">{t('task.dependencies')}</h2>
@@ -334,6 +363,9 @@ export function TaskView({
                   <span className="dsh-sop-tag">
                     {task.failure.retryable ? t('task.failureRetryable') : t('task.failureTerminal')}
                   </span>
+                  {task.failureRoute === undefined
+                    ? null
+                    : <span className="dsh-sop-tag">{t('task.failureRoute')}: {task.failureRoute}</span>}
                   {task.failure.causedBy === undefined || task.failure.causedBy.length === 0
                     ? null
                     : (
@@ -365,6 +397,28 @@ export function TaskView({
               )
               : <pre className="dsh-sop-pre">{task.output}</pre>}
           </section>
+
+          {task.artifacts === undefined || task.artifacts.length === 0 ? null : (
+            <section className="dsh-sop-section">
+              <header className="dsh-sop-sectionHead">
+                <h2 className="dsh-sop-sectionTitle">{t('task.artifacts')}</h2>
+                <p className="dsh-sop-sectionHint">{t('task.artifactsHint')}</p>
+              </header>
+              <ul className="dsh-sop-checks">
+                {task.artifacts.map(artifact => (
+                  <li key={artifact.revisionId} className="dsh-sop-check">
+                    <div className="dsh-sop-checkHead">
+                      <span className="dsh-sop-mono">{artifact.revisionId}</span>
+                      <span className="dsh-sop-mono">{artifact.path}</span>
+                      {artifact.supersedes === undefined
+                        ? null
+                        : <span className="dsh-sop-tag">{fill(t('task.artifactSupersedes'), { revision: artifact.supersedes })}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
 
@@ -378,6 +432,19 @@ export function TaskView({
       </p>
     </section>
   )
+}
+
+/**
+ * Name one capability invocation target for display.
+ * @param invocation - the invocation record.
+ * @returns a readable target label.
+ */
+function invocationTargetLabel(invocation: { target: { definition: { id: string; version: number } } | { template: { templateId: string; version?: number } } }): string {
+  if ('definition' in invocation.target) {
+    return `${invocation.target.definition.id}@${String(invocation.target.definition.version)}`
+  }
+  const template = invocation.target.template
+  return `${template.templateId}${template.version === undefined ? '' : `@${String(template.version)}`}`
 }
 
 /**

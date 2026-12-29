@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sop-graph:protocol:v2",
+  "title": "SOP Graph Protocol — Version 2",
+  "description": "Machine-readable structure for SOP Graph Protocol version 2 (sop-graph/v2): versioned node packages with ports, routes, and exact package dependencies, plus conditional edges, edge activation, and edge data bindings. Structural rules only; resolution, package version identity, well-formedness, settlement semantics, and conformance are normative in sop-graph-v2.md.",
+  "oneOf": [
+    { "$ref": "#/$defs/nodeDefinitionDocument" },
+    { "$ref": "#/$defs/graphDocument" }
+  ],
+  "$defs": {
+    "protocol": {
+      "const": "sop-graph/v2"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    },
+    "identifierList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/identifier" }
+    },
+    "positiveVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "opaqueObject": {
+      "type": "object"
+    },
+    "definitionReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "version": { "$ref": "#/$defs/positiveVersion" }
+      }
+    },
+    "nodeInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "definition"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "definition": { "$ref": "#/$defs/definitionReference" },
+        "config": { "$ref": "#/$defs/opaqueObject" }
+      }
+    },
+    "settlementOutcome": {
+      "enum": ["success", "failure", "not_selected", "blocked"]
+    },
+    "activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "outcomes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/settlementOutcome" }
+        },
+        "routes": { "$ref": "#/$defs/identifierList" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["routes"] },
+          "then": {
+            "properties": {
+              "outcomes": { "const": ["success"] }
+            }
+          }
+        }
+      ]
+    },
+    "bindingPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "input"],
+      "properties": {
+        "output": { "$ref": "#/$defs/identifier" },
+        "input": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/identifier" },
+        "to": { "$ref": "#/$defs/identifier" },
+        "activation": { "$ref": "#/$defs/activation" },
+        "bindings": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/bindingPair" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["bindings"] },
+          "then": {
+            "properties": {
+              "activation": {
+                "properties": {
+                  "outcomes": { "const": ["success"] }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nodeDefinitionDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "kind", "id", "version", "spec"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/protocol" },
+        "kind": { "const": "node-definition" },
+        "id": { "$ref": "#/$defs/identifier" },
+        "version": { "$ref": "#/$defs/positiveVersion" },
+        "spec": { "$ref": "#/$defs/opaqueObject" },
+        "inputs": { "$ref": "#/$defs/identifierList" },
+        "outputs": { "$ref": "#/$defs/identifierList" },
+        "routes": { "$ref": "#/$defs/identifierList" },
+        "dependencies": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/definitionReference" }
+        }
+      }
+    },
+    "graphDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "kind", "nodes", "edges"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/protocol" },
+        "kind": { "const": "graph" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/nodeInstance" }
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/edge" }
+        }
+      }
+    }
+  }
+}

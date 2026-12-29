@@ -4,7 +4,8 @@
  * The page is a browser half with no Host services of its own, so everything it
  * shows arrives over two routes: the list endpoints (`/runs`, `/templates`) and
  * the detail endpoints (`/runs/{id}`, `/templates/{id}`). Opening or revealing a
- * template's YAML file is the one POST; the Host derives the path from the id.
+ * template's YAML file and saving an edited document as a new version are the
+ * POSTs; the Host derives the path from the id.
  * @module dsh-sop/client/catalog
  */
 
@@ -17,6 +18,7 @@ import type {
 import {
   readRunCatalog,
   readRunDetail,
+  readTemplate,
   readTemplateCatalog,
   readTemplateDetail,
 } from './wire.ts'
@@ -143,6 +145,41 @@ export async function openTemplateFile(id: string, mode: 'edit' | 'reveal'): Pro
     throw new CatalogError(error instanceof Error ? error.message : 'request failed', 0)
   }
   if (!response.ok) throw new CatalogError(await failureText(response), response.status)
+}
+
+/**
+ * Save an edited template YAML document as a new version.
+ *
+ * The Host validates the document and appends it; the previous version is kept
+ * and the returned template's `currentVersion` is the new number.
+ * @param id - template id the document belongs to.
+ * @param text - the flat YAML document shown in the Config tab.
+ * @returns the template after the append.
+ * @throws {@link CatalogError} when the document is invalid or the save fails.
+ */
+export async function saveTemplateVersion(id: string, text: string): Promise<TemplateSummaryView> {
+  let response: Response
+  try {
+    response = await fetch(new URL(`${BASE}/templates/${encodeURIComponent(id)}/versions`, document.baseURI), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ document: text }),
+    })
+  } catch (error: unknown) {
+    throw new CatalogError(error instanceof Error ? error.message : 'request failed', 0)
+  }
+  if (!response.ok) throw new CatalogError(await failureText(response), response.status)
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new CatalogError('response was not valid JSON', response.status)
+  }
+  const template = typeof payload === 'object' && payload !== null && 'template' in payload
+    ? readTemplate((payload as { template: unknown }).template)
+    : undefined
+  if (template === undefined) throw new CatalogError('saved template had an unexpected shape', 0)
+  return template
 }
 
 /**

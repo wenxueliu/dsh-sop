@@ -1389,6 +1389,12 @@ body {
   font-size: 10.5px;
 }
 
+.dsh-sop-dagDuration {
+  fill: var(--pl-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
 .dsh-sop-dagRound,
 .dsh-sop-dagCheck {
   fill: var(--pl-muted);
@@ -1614,6 +1620,41 @@ body {
 
 .dsh-sop-configRaw {
   border: 0;
+}
+
+.dsh-sop-configActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-left: auto;
+}
+
+.dsh-sop-configEditor {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 360px;
+  margin: 0;
+  padding: var(--space-sm);
+  border: 0;
+  background: var(--pl-paper-2);
+  color: var(--pl-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  tab-size: 2;
+  resize: vertical;
+  outline: none;
+}
+
+.dsh-sop-configEditor:focus {
+  box-shadow: inset 0 0 0 1px var(--pl-accent);
+}
+
+.dsh-sop-configSaveNote {
+  margin: 0;
+  color: var(--pl-ok);
+  font-size: var(--text-sm);
 }
 
 .dsh-sop-output {

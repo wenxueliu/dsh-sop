@@ -1,0 +1,18 @@
+protocol: sop-graph/v2
+kind: graph
+nodes:
+  - id: decide
+    definition: { id: router, version: 1 }
+  - id: left
+    definition: { id: step, version: 1 }
+  - id: observer
+    definition: { id: step, version: 1 }
+edges:
+  - from: decide
+    to: left
+    activation:
+      routes: [left]
+  - from: left
+    to: observer
+    activation:
+      outcomes: [not_selected]

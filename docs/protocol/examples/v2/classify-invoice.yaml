@@ -1,0 +1,17 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: classify-invoice
+version: 1
+inputs:
+  - invoice
+outputs:
+  - label
+routes:
+  - billing
+  - support
+spec:
+  do: |
+    Read the invoice text. Choose the "billing" route if it mentions
+    subscriptions, invoices, or payment; otherwise choose the "support" route.
+    Return exactly one route together with a short label.
+  output: The selected route and a short label.

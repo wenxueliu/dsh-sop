@@ -1,0 +1,12 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: step
+version: 1
+inputs:
+  - value
+outputs:
+  - result
+spec:
+  do: |
+    Take the input value and return a short text result.
+  output: A short text result.

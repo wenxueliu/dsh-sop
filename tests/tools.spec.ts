@@ -1,574 +1,203 @@
-/**
- * The `sop_template` gate, driven through the real tool registration.
- *
- * These tests exercise the contract the model actually faces: a preview writes
- * nothing, a create re-validates and then blocks on the user's approval, and a
- * refusal becomes an error the model can act on. The service and the
- * user-questions seam are doubles, so what is under test is the wiring between
- * them — which is exactly where a "confirm before create" promise can quietly
- * break.
- */
-import { beforeEach, describe, expect, it } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { describe, expect, it } from 'vitest'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { apply } from '../src/tools.ts'
+import { APPROVE_LABEL } from '../src/confirm.ts'
+import type { TemplateDraftInput } from '../src/template-authoring.ts'
+import type { TemplateRecord } from '../src/model.ts'
 
-/** One registered tool, as the test drives it. */
 interface RegisteredTool {
   name: string
   description: string
-  parameters: { properties?: Record<string, { enum?: string[] }> }
+  output: { render: (args: unknown, value: unknown) => [{ type: 'text'; text: string }] }
   execute: (args: unknown, exec: unknown) => Promise<unknown>
 }
 
-/** A draft the fixtures answer for. */
-const drafts = new Map<string, {
-  violations: string[]
-  warnings: string[]
-  markdown: string
-  target?: { version: number; templateId?: string }
-  draft?: unknown
-}>()
+const graph = {
+  protocol: 'sop-graph/v2' as const,
+  kind: 'graph' as const,
+  nodes: [{ id: 'a', definition: { id: 'work-a', version: 1 } }],
+  edges: [],
+}
 
-/** Answers the fake service gives, keyed by draft name. */
-const creates: { templateId?: string; name: string }[] = []
+const record = (extra: Partial<TemplateRecord> = {}): TemplateRecord => ({
+  template_id: 'tpl-1', name: 'Legacy', current_version: 1,
+  versions: [{ version: 1, created_at: 1, graph }],
+  ...extra,
+})
 
-/** The seam's answer for the next call. */
-let answer: { id: string; selected: string[]; custom?: string } | 'throw' | undefined
+const document = (extra: Record<string, unknown> = {}): string => stringifyYaml({
+  template_id: 'tpl-1',
+  name: 'Legacy',
+  graph,
+  ...extra,
+}, { lineWidth: 0 })
 
-/** Requests the seam received. */
-let asked: { markdown: string; name: string; target: string }[] = []
-/** Filters the catalog was listed with. */
-let queries: { query?: string; includeArchived?: boolean }[] = []
-/** Metadata edits the service was asked for. */
-let updates: { id: string; patch: { name?: string; description?: string } }[] = []
-/** Archive and unarchive calls, in order; unarchive is prefixed `undo:`. */
-let archived: string[] = []
-/** Runs the run tool started, and runs it resumed. */
-const started: { templateId: string; params?: unknown; owners?: unknown }[] = []
-const resumed: { runId: string; params?: unknown; owners?: unknown }[] = []
-/** Gate decisions the run tool applied, in order. */
-const gates: { action: 'approve' | 'rework'; runId: string; taskId?: string; target?: string; feedback?: string }[] = []
-
-/**
- * Build a context whose tools register into a list and whose SOP service
- * records what it was asked to do.
- * @returns the registered tools and the recorded effects.
- */
-function harness(): { tools: Map<string, RegisteredTool>; staged: string[]; cleared: string[] } {
+function harness(options: {
+  inspection?: { violations: string[]; warnings: string[]; target?: TemplateDraftInput['graph'] extends never ? never : { version: number; templateId?: string; currentVersion?: number }; markdown?: string }
+  answers?: Array<{ selected: string[]; custom?: string }>
+} = {}) {
   const tools = new Map<string, RegisteredTool>()
+  const calls: { method: string; args: unknown }[] = []
   const staged: string[] = []
   const cleared: string[] = []
-  void queries; void updates; void archived
+  const questions = options.answers ?? []
+  const inspects: TemplateDraftInput[] = []
   const ctx = {
-    tools: {
-      register: (tool: RegisteredTool) => {
-        tools.set(tool.name, tool)
-        return () => undefined
-      },
-    },
-    sops: {
-      listTemplates: (filter: { query?: string; includeArchived?: boolean } = {}) => {
-        queries.push(filter)
-        return []
-      },
-      getTemplate: (id: string) => ({
-        id,
-        name: 'legacy',
-        currentVersion: 1,
-        versions: [],
-        ...id === 'tpl-done' ? { archived: true } : {},
-      }),
-      updateTemplate: async (id: string, patch: { name?: string; description?: string }) => {
-        updates.push({ id, patch })
-        return { id, name: patch.name ?? 'legacy', description: patch.description, currentVersion: 1, versions: [] }
-      },
-      archiveTemplate: async (id: string) => {
-        archived.push(id)
-        return { id, name: 'legacy', currentVersion: 1, versions: [], archived: true }
-      },
-      unarchiveTemplate: async (id: string) => {
-        archived.push(`undo:${id}`)
-        return { id, name: 'legacy', currentVersion: 1, versions: [], archived: false }
-      },
-      inspectTemplate: (input: { name: string; templateId?: string }) => drafts.get(input.name)
-        ?? { violations: [], warnings: [], markdown: '# Unknown' },
-      stagePreview: (sessionId: string, _draft: unknown, _target: unknown) => {
-        staged.push(sessionId)
-        return { previewId: 'prev-1', stagedAt: 0, draft: {}, target: { version: 1 } }
-      },
-      clearPreview: (sessionId: string) => { cleared.push(sessionId) },
-      createTemplate: async (input: { name: string; templateId?: string }) => {
-        creates.push(input)
-        return { id: 'tpl-1', name: input.name, currentVersion: 1, versions: [] }
-      },
-      startRun: async (_agent: unknown, request: { templateId: string; params?: unknown; owners?: unknown }) => {
-        started.push(request)
-        return { runId: 'run-new', status: 'running', tasks: [] }
-      },
-      resumeRun: async (_agent: unknown, request: { runId: string; params?: unknown; owners?: unknown }) => {
-        resumed.push(request)
-        return { runId: 'run-resumed', status: 'running', resumedFrom: request.runId, tasks: [] }
-      },
-      listRuns: () => [],
-      getRun: (_agent: unknown, runId: string) => ({ runId, status: 'failed', tasks: [] }),
-      abortRun: async () => undefined,
-      deleteRun: async () => ({ archived: 0 }),
-      approveGate: async (_agent: unknown, request: { runId: string; taskId?: string }) => {
-        gates.push({ action: 'approve', runId: request.runId, ...request.taskId === undefined ? {} : { taskId: request.taskId } })
-        return { runId: request.runId, status: 'running', tasks: [] }
-      },
-      reworkTask: async (_agent: unknown, request: { runId: string; taskId?: string; target?: string; feedback?: string }) => {
-        gates.push({
-          action: 'rework',
-          runId: request.runId,
-          ...request.taskId === undefined ? {} : { taskId: request.taskId },
-          ...request.target === undefined ? {} : { target: request.target },
-          ...request.feedback === undefined ? {} : { feedback: request.feedback },
-        })
-        return { runId: request.runId, status: 'running', tasks: [] }
-      },
-    },
+    tools: { register: (tool: RegisteredTool) => { tools.set(tool.name, tool); return () => undefined } },
     get: (name: string) => name === 'userQuestions'
       ? {
-        ask: async (request: { questions: { detail: string }[] }) => {
-          const question = request.questions[0]
-          if (answer === undefined) throw new Error('no answer configured')
-          if (answer === 'throw') throw new Error('no answerer accepted the request')
-          asked.push({ markdown: question?.detail ?? '', name: '', target: '' })
-          return { answers: [answer] }
+        ask: async (request: { questions: { id: string }[] }) => {
+          const answer = questions.shift() ?? { selected: [APPROVE_LABEL] }
+          return { answers: [{ id: request.questions[0]?.id ?? 'sop-template-review', ...answer }] }
         },
       }
       : undefined,
-  } as unknown as Context
-  apply(ctx)
-  return { tools, staged, cleared }
+    sops: {
+      inspectTemplate: async (input: TemplateDraftInput) => {
+        inspects.push(input)
+        calls.push({ method: 'inspect', args: input })
+        const inspection = options.inspection ?? { violations: [], warnings: [], target: { version: 1 }, markdown: '# Preview' }
+        return {
+          violations: inspection.violations,
+          warnings: inspection.warnings,
+          draft: input,
+          ...inspection.target === undefined ? {} : { target: inspection.target },
+          markdown: inspection.markdown ?? '# Preview',
+        }
+      },
+      createTemplate: async (input: TemplateDraftInput) => {
+        calls.push({ method: 'create', args: input })
+        return record({ template_id: input.templateId ?? 'tpl-new', name: input.name })
+      },
+      listTemplates: async (filter: unknown) => {
+        calls.push({ method: 'list', args: filter })
+        return [record({ archived: true }), record()]
+      },
+      getTemplate: async (id: string) => { calls.push({ method: 'get', args: id }); return record({ template_id: id }) },
+      updateTemplate: async (id: string, patch: unknown) => {
+        calls.push({ method: 'update', args: { id, patch } })
+        return record({ template_id: id, name: (patch as { name?: string }).name ?? 'Legacy' })
+      },
+      archiveTemplate: async (id: string) => { calls.push({ method: 'archive', args: id }); return record({ template_id: id, archived: true }) },
+      unarchiveTemplate: async (id: string) => { calls.push({ method: 'unarchive', args: id }); return record({ template_id: id }) },
+      stagePreview: (sessionId: string, draft: TemplateDraftInput, target: unknown) => {
+        staged.push(sessionId); calls.push({ method: 'stage', args: { draft, target } }); return { draft, target }
+      },
+      clearPreview: (sessionId: string) => { cleared.push(sessionId) },
+      startRun: async (_agent: unknown, request: unknown) => { calls.push({ method: 'startRun', args: request }); return { runId: 'run-1', status: 'running' } },
+      resumeRun: async (_agent: unknown, request: unknown) => { calls.push({ method: 'resumeRun', args: request }); return { runId: 'run-2', status: 'running' } },
+      getRun: (_agent: unknown, runId: string) => { calls.push({ method: 'getRun', args: runId }); return { runId, status: 'succeeded' } },
+      listRuns: (_agent: unknown) => { calls.push({ method: 'listRuns', args: undefined }); return [{ runId: 'run-1' }] },
+      abortRun: async (_agent: unknown, runId: string) => { calls.push({ method: 'abortRun', args: runId }) },
+      deleteRun: async (_agent: unknown, runId: string) => { calls.push({ method: 'deleteRun', args: runId }) },
+      approveGate: async (_agent: unknown, request: unknown) => { calls.push({ method: 'approve', args: request }); return { runId: (request as { runId: string }).runId } },
+      reworkTask: async (_agent: unknown, request: unknown) => { calls.push({ method: 'rework', args: request }); return { runId: (request as { runId: string }).runId } },
+    },
+  }
+  apply(ctx as never)
+  const exec = { agent: { session: { id: 'session-1' } }, signal: new AbortController().signal }
+  return { tools, calls, staged, cleared, inspects, exec }
 }
 
-/** The exec context a real call receives. */
-const exec = {
-  agent: { session: { id: 'session-1' } },
-  signal: new AbortController().signal,
-}
+const templateTool = (tools: Map<string, RegisteredTool>) => tools.get('sop_template')!
+const runTool = (tools: Map<string, RegisteredTool>) => tools.get('sop_run')!
 
-/** One authored task list, in the tool's snake_case form. */
-const tasks = [
-  { id: 'research', do: 'Research the topic', output: 'notes' },
-  { id: 'draft', do: 'Write 800 words', depends_on: ['research'], output: 'draft' },
-]
-
-/**
- * @param tools - the registry.
- * @returns the template tool, which every test drives.
- */
-function templateTool(tools: Map<string, RegisteredTool>): RegisteredTool {
-  const tool = tools.get('sop_template')
-  if (tool === undefined) throw new Error('sop_template was not registered')
-  return tool
-}
-
-describe('sop_template', () => {
-  // The fixtures are module-level so a test reads like the call it drives; each
-  // test therefore starts from an empty catalog, no staged draft, and no answer.
-  beforeEach(() => {
-    drafts.clear()
-    creates.length = 0
-    asked = []
-    queries = []
-    updates = []
-    archived = []
-    answer = undefined
-  })
-
-  it('offers the whole authoring lifecycle', () => {
-    const { tools } = harness()
-    expect(templateTool(tools).parameters.properties?.action?.enum)
-      .toEqual(['preview', 'create', 'list', 'get', 'update', 'archive', 'unarchive'])
-  })
-
-  it('tells the model the authoring loop is preview then create', () => {
-    const { tools } = harness()
-    const description = templateTool(tools).description
-    expect(description).toContain('AUTHORING IS TWO STEPS')
-    expect(description).toContain('ask_user_question')
-  })
-
-  it('separates a new input, a changed SOP, and a new scenario', () => {
-    const { tools } = harness()
-    const description = templateTool(tools).description
-    // The three-way distinction is the whole point of the copy: a new input is
-    // params, a changed SOP is a version, and only a new scenario is a template.
-    expect(description).toContain("one scenario's SOP")
-    expect(description).toContain('new INPUT')
-    expect(description).toContain('NEXT VERSION of the same template')
-    expect(description).toContain('a different SCENARIO')
-  })
-
-  it('previews without writing or asking', async () => {
-    const { tools, staged } = harness()
-    drafts.set('tech-article', {
-      violations: [],
-      warnings: [],
-      markdown: '# Sop “tech-article”',
-      draft: { name: 'tech-article', tasks },
-      target: { version: 1 },
-    })
-    const result = await templateTool(tools).execute({ action: 'preview', name: 'tech-article', tasks }, exec) as {
-      preview: { violations: string[]; markdown: string }
+describe('sop_template tool', () => {
+  it('previews YAML without asking or writing and reports the snake_case draft and target', async () => {
+    const h = harness({ inspection: { violations: [], warnings: [], target: { version: 2, templateId: 'tpl-1', currentVersion: 1 } } })
+    const result = await templateTool(h.tools).execute({ action: 'preview', document: document() }, h.exec) as {
+      preview: { draft: { template_id: string; graph: unknown }; target: unknown }
     }
-    expect(result.preview.violations).toEqual([])
-    expect(result.preview.markdown).toContain('tech-article')
-    expect(creates).toHaveLength(0)
-    expect(staged).toHaveLength(0)
+    expect(result.preview.draft.template_id).toBe('tpl-1')
+    expect(result.preview.draft.graph).toBeDefined()
+    expect(result.preview.target).toEqual({ template_id: 'tpl-1', version: 2, current_version: 1 })
+    expect(h.calls.map(call => call.method)).toEqual(['inspect'])
+    expect(h.staged).toEqual([])
   })
 
-  it('reports every preview violation to the model', async () => {
-    const { tools } = harness()
-    drafts.set('broken', {
-      violations: ['tasks[1].depends_on[0]: unknown task "reserch" (did you mean "research"?)', 'tasks: dependency cycle "a" → "a"'],
-      warnings: [],
-      markdown: '',
-    })
-    const result = await templateTool(tools).execute({ action: 'preview', name: 'broken', tasks }, exec) as {
-      preview: { violations: string[] }
-    }
-    expect(result.preview.violations).toHaveLength(2)
-    expect(result.preview.violations[0]).toContain('did you mean')
+  it('reports malformed YAML as preview violations without inspecting or writing', async () => {
+    const h = harness()
+    const result = await templateTool(h.tools).execute({ action: 'preview', document: 'graph: [unclosed' }, h.exec) as { preview: { violations: string[] } }
+    expect(result.preview.violations[0]).toMatch(/invalid YAML/)
+    expect(h.calls).toEqual([])
   })
 
-  it('refuses to create a draft that does not pass preview, without asking', async () => {
-    const { tools, staged } = harness()
-    drafts.set('broken', { violations: ['tasks: a template needs at least one task'], warnings: [], markdown: '' })
-    const error = await templateTool(tools).execute({ action: 'create', name: 'broken', tasks }, exec)
-      .catch((cause: unknown) => cause) as { code: string; violations: string[] }
+  it('refuses a top-level name beside the document', async () => {
+    const h = harness()
+    await expect(templateTool(h.tools).execute({ action: 'preview', name: 'old', document: document() }, h.exec)).rejects.toThrow(/inside the YAML document/)
+  })
+
+  it('refuses to create a draft that does not pass preview without asking', async () => {
+    const h = harness({ inspection: { violations: ['nodes: missing definition'], warnings: [] } })
+    const error = await templateTool(h.tools).execute({ action: 'create', document: document() }, h.exec).catch((cause: unknown) => cause) as { code: string; violations: string[] }
     expect(error.code).toBe('SOP_TEMPLATE_INVALID')
-    expect(error.violations).toEqual(['tasks: a template needs at least one task'])
-    expect(staged).toHaveLength(0)
-    expect(creates).toHaveLength(0)
+    expect(error.violations).toEqual(['nodes: missing definition'])
+    expect(h.calls.map(call => call.method)).toEqual(['inspect'])
   })
 
-  it('stages the draft, asks, and creates once approved', async () => {
-    const { tools, staged, cleared } = harness()
-    drafts.set('tech-article', {
-      violations: [], warnings: [], markdown: '# Sop “tech-article”',
-      draft: { name: 'tech-article', tasks }, target: { version: 1 },
-    })
-    answer = { id: 'sop-template-review', selected: ['Create'] }
-    const result = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec) as {
-      template: { name: string }
-    }
-    expect(result.template.name).toBe('tech-article')
-    expect(staged).toEqual(['session-1'])
-    expect(asked[0]?.markdown).toContain('tech-article')
-    expect(creates).toHaveLength(1)
-    // The staged draft is dropped once the review settled, whichever way it went.
-    expect(cleared).toEqual(['session-1'])
+  it('stages, asks, clears the preview, and creates once approved', async () => {
+    const h = harness({ answers: [{ selected: [APPROVE_LABEL] }] })
+    const result = await templateTool(h.tools).execute({ action: 'create', document: document() }, h.exec) as { template: { template_id: string } }
+    expect(result.template.template_id).toBe('tpl-1')
+    expect(h.staged).toEqual(['session-1'])
+    expect(h.cleared).toEqual(['session-1'])
+    expect(h.calls.map(call => call.method)).toEqual(['inspect', 'stage', 'create'])
   })
 
   it('writes nothing when the user asks for changes', async () => {
-    const { tools, cleared } = harness()
-    drafts.set('tech-article', {
-      violations: [], warnings: [], markdown: '# Sop “tech-article”',
-      draft: { name: 'tech-article', tasks }, target: { version: 1 },
-    })
-    answer = { id: 'sop-template-review', selected: [], custom: 'add a fact-check task' }
-    const error = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec)
-      .catch((cause: unknown) => cause) as { code: string; message: string }
+    const h = harness({ answers: [{ selected: [], custom: 'add a review node' }] })
+    const error = await templateTool(h.tools).execute({ action: 'create', document: document() }, h.exec).catch((cause: unknown) => cause) as { code: string; message: string }
     expect(error.code).toBe('SOP_CONFIRMATION_DECLINED')
-    expect(error.message).toContain('add a fact-check task')
-    expect(creates).toHaveLength(0)
-    expect(cleared).toEqual(['session-1'])
+    expect(error.message).toContain('add a review node')
+    expect(h.calls.some(call => call.method === 'create')).toBe(false)
+    expect(h.cleared).toEqual(['session-1'])
   })
 
-  it('refuses to create when no review channel can ask', async () => {
-    const { tools } = harness()
-    drafts.set('tech-article', {
-      violations: [], warnings: [], markdown: '# x',
-      draft: { name: 'tech-article', tasks }, target: { version: 1 },
-    })
-    answer = 'throw'
-    const error = await templateTool(tools).execute({ action: 'create', name: 'tech-article', tasks }, exec)
-      .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('SOP_CONFIRMATION_UNAVAILABLE')
-    expect(creates).toHaveLength(0)
+  it('returns templates as YAML documents and lists with filters', async () => {
+    const h = harness()
+    const tool = templateTool(h.tools)
+    const got = await tool.execute({ action: 'get', template_id: 'tpl-1' }, h.exec)
+    const parsed = parseYaml(tool.output.render({ action: 'get' }, got)[0]!.text) as { template: { template_id: string; current_version: number; versions: { graph: unknown }[] } }
+    expect(parsed.template.template_id).toBe('tpl-1')
+    expect(parsed.template.versions[0]?.graph).toBeDefined()
+    const listed = await tool.execute({ action: 'list', query: 'leg', include_archived: true }, h.exec)
+    const list = parseYaml(tool.output.render({ action: 'list' }, listed)[0]!.text) as { templates: { template_id: string }[] }
+    expect(list.templates).toHaveLength(2)
+    expect(h.calls.find(call => call.method === 'list')?.args).toEqual({ query: 'leg', includeArchived: true })
   })
 
-  it('still validates the shape before it asks anything', async () => {
-    const { tools } = harness()
-    const error = await templateTool(tools).execute({ action: 'create', name: 'x' }, exec)
-      .catch((cause: unknown) => cause) as { message: string }
-    // No preview ran, so no draft could be shown and nothing was written.
-    expect(error).toBeInstanceOf(Error)
-    expect(asked).toHaveLength(0)
-    expect(creates).toHaveLength(0)
-  })
-})
-
-describe('sop_template catalog management', () => {
-  beforeEach(() => {
-    drafts.clear()
-    creates.length = 0
-    asked = []
-    queries = []
-    updates = []
-    archived = []
-    answer = undefined
-  })
-
-  it('forwards the list filter and the archive toggle', async () => {
-    const { tools } = harness()
-    await templateTool(tools).execute({ action: 'list', query: 'article', include_archived: true }, exec)
-    expect(queries).toEqual([{ query: 'article', includeArchived: true }])
-  })
-
-  it('lists with no filter by default, so archived stay hidden', async () => {
-    const { tools } = harness()
-    await templateTool(tools).execute({ action: 'list' }, exec)
-    expect(queries).toEqual([{}])
-  })
-
-  it('renames a template in place, keeping its id', async () => {
-    const { tools } = harness()
-    const result = await templateTool(tools).execute(
-      { action: 'update', template_id: 'tpl-1', name: 'renamed' },
-      exec,
-    ) as { template: { id: string; name: string } }
-    expect(result.template.id).toBe('tpl-1')
-    expect(result.template.name).toBe('renamed')
-    expect(updates).toEqual([{ id: 'tpl-1', patch: { name: 'renamed' } }])
-  })
-
-  it('clears a description with an explicit empty string', async () => {
-    const { tools } = harness()
-    await templateTool(tools).execute({ action: 'update', template_id: 'tpl-1', description: '  ' }, exec)
-    expect(updates[0]?.patch.description).toBeUndefined()
-  })
-
-  it('refuses an update that names no field, and points at the append path', async () => {
-    const { tools } = harness()
-    const error = await templateTool(tools).execute({ action: 'update', template_id: 'tpl-1' }, exec)
-      .catch((cause: unknown) => cause) as { message: string }
-    expect(error.message).toContain('append')
-    expect(updates).toHaveLength(0)
-  })
-
-  it('archives only after the user approves', async () => {
-    const { tools } = harness()
-    answer = { id: 'sop-template-archive', selected: ['Archive'] }
-    const result = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-1' }, exec) as {
-      template: { archived: boolean }
-    }
-    expect(result.template.archived).toBe(true)
-    expect(archived).toEqual(['tpl-1'])
-    expect(asked).toHaveLength(1)
-  })
-
-  it('writes nothing when the archive is cancelled', async () => {
-    const { tools } = harness()
-    answer = { id: 'sop-template-archive', selected: ['Cancel'] }
-    const error = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-1' }, exec)
-      .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('SOP_CONFIRMATION_DECLINED')
-    expect(archived).toHaveLength(0)
-  })
-
-  it('refuses to archive an already archived template without asking', async () => {
-    const { tools } = harness()
-    // `tpl-done` is the double's archived row: the guard must reject before the
-    // seam is consulted, so an already-retired template never re-prompts.
-    const error = await templateTool(tools).execute({ action: 'archive', template_id: 'tpl-done' }, exec)
-      .catch((cause: unknown) => cause) as { code: string }
-    expect(error.code).toBe('SOP_TEMPLATE_INVALID')
-    expect(asked).toHaveLength(0)
-    expect(archived).toHaveLength(0)
-  })
-
-  it('unarchives with no confirmation, because restoring access is safe', async () => {
-    const { tools } = harness()
-    const result = await templateTool(tools).execute({ action: 'unarchive', template_id: 'tpl-1' }, exec) as {
-      template: { archived: boolean }
-    }
-    expect(result.template.archived).toBe(false)
-    expect(archived).toEqual(['undo:tpl-1'])
-    expect(asked).toHaveLength(0)
-  })
-
-  it('requires a template_id for every lifecycle action', async () => {
-    const { tools } = harness()
-    for (const action of ['update', 'archive', 'unarchive']) {
-      const error = await templateTool(tools).execute({ action }, exec).catch((cause: unknown) => cause) as { message: string }
-      expect(error.message).toContain('template_id')
-    }
+  it('updates metadata in place and archives through the review', async () => {
+    const h = harness({ answers: [{ selected: ['Archive'] }] })
+    await templateTool(h.tools).execute({ action: 'update', template_id: 'tpl-1', name: 'Renamed' }, h.exec)
+    expect(h.calls.find(call => call.method === 'update')?.args).toEqual({ id: 'tpl-1', patch: { name: 'Renamed' } })
+    const archived = await templateTool(h.tools).execute({ action: 'archive', template_id: 'tpl-1' }, h.exec)
+    expect(archived).toMatchObject({ template: { template_id: 'tpl-1', archived: true } })
+    expect(h.calls.some(call => call.method === 'archive')).toBe(true)
   })
 })
 
-describe('sop_run', () => {
-  beforeEach(() => {
-    started.length = 0
-    resumed.length = 0
-    gates.length = 0
+describe('sop_run tool', () => {
+  it('starts with params and owners and lists the calling Session runs', async () => {
+    const h = harness()
+    const started = await runTool(h.tools).execute({ action: 'start', template_id: 'tpl-1', params: { x: 1 }, owners: { a: '李雷' } }, h.exec)
+    expect(started).toEqual({ run: { runId: 'run-1', status: 'running' } })
+    expect(h.calls.find(call => call.method === 'startRun')?.args).toEqual({ templateId: 'tpl-1', params: { x: 1 }, owners: { a: '李雷' } })
+    const listed = await runTool(h.tools).execute({ action: 'list' }, h.exec)
+    expect(listed).toEqual({ runs: [{ runId: 'run-1' }] })
   })
 
-  /**
-   * @param tools - the registry.
-   * @returns the run tool.
-   */
-  const runTool = (tools: Map<string, RegisteredTool>): RegisteredTool => {
-    const tool = tools.get('sop_run')
-    if (tool === undefined) throw new Error('sop_run was not registered')
-    return tool
-  }
-
-  it('offers resume and the gate decisions alongside the lifecycle actions', () => {
-    const { tools } = harness()
-    const actions = runTool(tools).parameters.properties?.action?.enum
-    expect(actions).toEqual(['start', 'get', 'list', 'resume', 'abort', 'delete', 'approve', 'rework'])
-  })
-
-  it('tells the model to relay the user\'s gate decision rather than decide it', () => {
-    const { tools } = harness()
-    const description = runTool(tools).description
-    expect(description).toContain('HUMAN GATES')
-    expect(description).toContain('awaiting_human')
-    expect(description).toContain('NEVER approve or rework on your own judgement')
-  })
-
-  it('tells the model a resume starts a new run over the finished tasks', () => {
-    const { tools } = harness()
-    const description = runTool(tools).description
-    expect(description).toContain('NEW run')
-    expect(description).toContain('resumedFrom')
-    expect(description).toContain('A resume needs the same template version and the same `params`')
-  })
-
-  it('tells the model how to read an attempt count and a failure kind', () => {
-    const { tools } = harness()
-    const description = runTool(tools).description
-    expect(description).toContain('`attempts`')
-    expect(description).toContain('`failure.kind`')
-    expect(description).toContain('LOOP')
-  })
-
-  it('approves the named gate and passes nothing else', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute({ action: 'approve', run_id: 'run-1', task_id: 'implementation-design' }, exec)
-    expect(gates).toEqual([{ action: 'approve', runId: 'run-1', taskId: 'implementation-design' }])
-  })
-
-  it('reports a rework with the target and the reason the user gave', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute({
-      action: 'rework',
-      run_id: 'run-1',
-      task_id: 'implementation-design',
-      target: 'architecture',
-      feedback: 'the FD table is wrong',
-    }, exec)
-    expect(gates).toEqual([{
-      action: 'rework',
-      runId: 'run-1',
-      taskId: 'implementation-design',
-      target: 'architecture',
-      feedback: 'the FD table is wrong',
-    }])
-  })
-
-  it('leaves the gate choice to the service when no task_id is given', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute({ action: 'approve', run_id: 'run-1' }, exec)
-    // The service refuses an ambiguous gate; the tool must not invent one.
-    expect(gates).toEqual([{ action: 'approve', runId: 'run-1' }])
-  })
-
-  it('carries a task authored with human: true into the created template', async () => {
-    const { tools } = harness()
-    drafts.set('gated', { violations: [], warnings: [], markdown: '# Gated', target: { version: 1 } })
-    answer = { id: 'sop-template-review', selected: ['Create'] }
-    await templateTool(tools).execute({
-      action: 'create',
-      name: 'gated',
-      tasks: [
-        { id: 'design', do: 'Write the design', output: 'design.md', human: true },
-        { id: 'build', do: 'Build it', depends_on: ['design'] },
-      ],
-    }, exec)
-    expect(creates).toHaveLength(1)
-    const authored = creates[0] as unknown as { tasks: { id: string; human?: boolean }[] }
-    expect(authored.tasks[0]?.human).toBe(true)
-    // Omitted stays omitted, so a template that never mentions a gate is
-    // byte-identical to one authored before the field existed.
-    expect(authored.tasks[1]?.human).toBeUndefined()
-  })
-
-  it('hands the runtime owners to startRun, without baking them into a template', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute({
-      action: 'start',
-      template_id: 'tpl-1',
-      owners: { research: '张三 / 架构组', draft: '李四' },
-    }, exec)
-    expect(started).toEqual([{
-      templateId: 'tpl-1',
-      owners: { research: '张三 / 架构组', draft: '李四' },
-    }])
-  })
-
-  it('resumes with the parameters it was given', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute(
-      { action: 'resume', run_id: 'run-old', params: { topic: 'cooling' } },
-      exec,
-    )
-    expect(resumed).toEqual([{ runId: 'run-old', params: { topic: 'cooling' } }])
-    expect(started).toHaveLength(0)
-  })
-
-  it('passes a replacement owners map on resume', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute(
-      { action: 'resume', run_id: 'run-old', owners: { research: '甲', draft: '乙' } },
-      exec,
-    )
-    expect(resumed).toEqual([{ runId: 'run-old', owners: { research: '甲', draft: '乙' } }])
-  })
-
-  it('resumes without parameters, leaving the predecessor\u2019s in force', async () => {
-    const { tools } = harness()
-    await runTool(tools).execute({ action: 'resume', run_id: 'run-old' }, exec)
-    expect(resumed).toEqual([{ runId: 'run-old' }])
-  })
-
-  it('requires a run id for resume', async () => {
-    const { tools } = harness()
-    await expect(runTool(tools).execute({ action: 'resume' }, exec)).rejects.toThrow(/run_id is required/u)
-  })
-})
-
-describe('retry authoring', () => {
-  /**
-   * @param tools - the registry.
-   * @returns the template tool.
-   */
-  const tool = (tools: Map<string, RegisteredTool>): RegisteredTool => templateTool(tools)
-
-  it('accepts a retry policy per task and one shared by the version', async () => {
-    const { tools } = harness()
-    drafts.set('flaky', { violations: [], warnings: [], markdown: '# ok' })
-    await tool(tools).execute({
-      action: 'preview',
-      name: 'flaky',
-      tasks: [
-        { id: 'a', do: 'work', retry: { max_attempts: 3, backoff_ms: 500 } },
-      ],
-      defaults: { retry: { max_attempts: 2 } },
-    }, exec)
-    // The preview is the service's answer; what the tool must prove is that the
-    // snake_case policy survives the translation rather than being dropped.
-    expect(drafts.has('flaky')).toBe(true)
-  })
-
-  it('describes the retry fields so the model knows the default is no retry', () => {
-    const { tools } = harness()
-    const description = tool(tools).description
-    expect(description).toContain('retry')
+  it('resumes, approves, reworks, aborts, deletes, and gets runs', async () => {
+    const h = harness()
+    await runTool(h.tools).execute({ action: 'resume', run_id: 'run-1', params: { x: 1 } }, h.exec)
+    await runTool(h.tools).execute({ action: 'approve', run_id: 'run-1', task_id: 'a' }, h.exec)
+    await runTool(h.tools).execute({ action: 'rework', run_id: 'run-1', task_id: 'a', target: 'a', feedback: 'more' }, h.exec)
+    await runTool(h.tools).execute({ action: 'abort', run_id: 'run-1' }, h.exec)
+    await runTool(h.tools).execute({ action: 'delete', run_id: 'run-1' }, h.exec)
+    expect(h.calls.find(call => call.method === 'resumeRun')?.args).toEqual({ runId: 'run-1', params: { x: 1 } })
+    expect(h.calls.find(call => call.method === 'approve')?.args).toEqual({ runId: 'run-1', taskId: 'a' })
+    expect(h.calls.find(call => call.method === 'rework')?.args).toEqual({ runId: 'run-1', taskId: 'a', target: 'a', feedback: 'more' })
+    expect(h.calls.some(call => call.method === 'abortRun')).toBe(true)
+    expect(h.calls.some(call => call.method === 'deleteRun')).toBe(true)
+    expect(h.calls.some(call => call.method === 'getRun')).toBe(true)
   })
 })

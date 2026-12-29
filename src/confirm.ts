@@ -52,9 +52,9 @@ interface QuestionOption {
 interface Question {
   id: string
   question: string
-  detail: string
+  detail?: string
   header?: string
-  options: QuestionOption[]
+  options?: QuestionOption[]
   intent?: unknown
 }
 

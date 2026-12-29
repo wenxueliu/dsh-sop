@@ -26,7 +26,7 @@ import { DagGraph } from '../src/client/DagGraph.tsx'
 import type { DagGraphTask } from '../src/client/DagGraph.tsx'
 import { SopPanel } from '../src/client/SopPanel.tsx'
 import { SopButton } from '../src/client/SopButton.tsx'
-import { previewTasks, readPreview } from '../src/client/PreviewPanel.tsx'
+import { previewNodes, readPreview } from '../src/client/PreviewPanel.tsx'
 import { ReviewAction } from '../src/client/ReviewAction.tsx'
 import { en } from '../src/client/locales.ts'
 import type { SopKey } from '../src/client/locales.ts'
@@ -116,6 +116,16 @@ describe('DagGraph', () => {
     expect(markup).toContain('check → fact-check · v1')
   })
 
+  it('shows a run node’s elapsed time, leaving template nodes without one', () => {
+    const timed = renderToStaticMarkup(
+      <DagGraph tasks={[task({ duration: '12s' }), task({ id: 'plain', title: 'Plain' })]} t={t} />,
+    )
+    expect(timed).toContain(fill(en['dag.duration'], { duration: '12s' }))
+    // A template or preview graph has no run state, so it draws no runtime line.
+    const template = renderToStaticMarkup(<DagGraph tasks={[task()]} t={t} />)
+    expect(template).not.toContain('Elapsed')
+  })
+
   it('offers the fullscreen and export controls', () => {
     const markup = renderToStaticMarkup(<DagGraph tasks={[task()]} t={t} />)
     expect(markup).toContain(en['dag.fullscreen'])
@@ -137,6 +147,8 @@ describe('SopPanel', () => {
     expect(markup.match(/dsh-sop-task"/g)).toHaveLength(2)
     // The newest run starts expanded, so its graph is drawn.
     expect(markup).toContain('dsh-sop-dagNode')
+    // A projected run's graph carries each started node's elapsed time.
+    expect(markup).toContain('Elapsed ')
   })
 
   it('keeps the empty state when the Session has no run', () => {
@@ -233,6 +245,59 @@ describe('readPreview', () => {
     expect(preview?.target.version).toBe(1)
   })
 
+  const graphDraft = {
+    name: 'graph-draft',
+    tasks: [],
+    graph: {
+      protocol: 'sop-graph/v2',
+      kind: 'graph',
+      nodes: [
+        { id: 'research', definition: { id: 'research-work', version: 1 } },
+        { id: 'verify', definition: { id: 'check-work', version: 1 } },
+      ],
+      edges: [{ from: 'research', to: 'verify' }],
+    },
+    definitions: [
+      { id: 'research-work', version: 1, spec: { kind: 'agent', do: 'Research it\nThen note', output: 'notes' } },
+      {
+        id: 'check-work',
+        version: 1,
+        spec: {
+          kind: 'check',
+          checks: [{ id: 'claims', kind: 'model', rubric: 'Verify claims' }],
+          failureRoutes: [{ id: 'to-research', targets: [{ kind: 'node', node: 'research' }] }],
+        },
+      },
+    ],
+  }
+
+  it('reads a graph-only draft and its definitions', () => {
+    const preview = readPreview({
+      preview: { previewId: 'prev-graph', stagedAt: 1, draft: graphDraft, target: { version: 1 } },
+    })
+    expect(preview?.draft.tasks).toEqual([])
+    expect(preview?.draft.graph?.nodes.map(node => node.id)).toEqual(['research', 'verify'])
+    expect(preview?.draft.graph?.edges).toEqual([{ from: 'research', to: 'verify' }])
+    expect(preview?.draft.definitions?.map(definition => definition.id)).toEqual(['research-work', 'check-work'])
+    expect(preview?.draft.definitions?.[0]?.spec.kind).toBe('agent')
+  })
+
+  it('prefers the draft graph over conflicting legacy task rows', () => {
+    const preview = readPreview({
+      preview: {
+        previewId: 'prev-conflict',
+        stagedAt: 1,
+        draft: {
+          ...graphDraft,
+          tasks: [{ id: 'task-only', do: 'Stale task row' }],
+        },
+        target: { version: 1 },
+      },
+    })
+    expect(preview?.draft.tasks.map(task => task.id)).toEqual(['task-only'])
+    expect(previewNodes(preview!, t).map(task => task.id)).toEqual(['research', 'verify'])
+  })
+
   it('reads nothing under review as undefined, not as a failure', () => {
     expect(readPreview({ preview: null })).toBeUndefined()
   })
@@ -254,7 +319,7 @@ describe('readPreview', () => {
     })
     expect(preview?.draft.tasks[1]?.subSop).toEqual({ templateId: 'fact-check', version: 2 })
     expect(preview?.draft.tasks[1]?.do).toBeUndefined()
-    expect(previewTasks(preview as NonNullable<typeof preview>)[1]?.subtitle).toContain('fact-check')
+    expect(previewNodes(preview as NonNullable<typeof preview>, t)[1]?.subtitle).toContain('fact-check')
   })
 
   it('drops a payload with no usable task', () => {
@@ -272,7 +337,7 @@ describe('readPreview', () => {
   })
 })
 
-describe('previewTasks', () => {
+describe('previewNodes', () => {
   const preview = readPreview({
     preview: {
       previewId: 'prev-1',
@@ -289,16 +354,84 @@ describe('previewTasks', () => {
   })
 
   it('draws every task as pending, with its edges', () => {
-    const tasks = previewTasks(preview!)
+    const tasks = previewNodes(preview!, t)
     expect(tasks.map(task => task.status)).toEqual(['pending', 'pending'])
     expect(tasks[1]?.dependsOn).toEqual(['research'])
   })
 
   it('shows the authored routing and carries the full instruction', () => {
-    const tasks = previewTasks(preview!)
+    const tasks = previewNodes(preview!, t)
     expect(tasks[0]?.subtitle).toBe('m1')
     expect(tasks[0]?.detail).toBe('Research the topic')
     expect(tasks[0]?.instruction).toBe('notes')
+  })
+
+  it('falls back to task rows when the draft has no graph', () => {
+    expect(preview?.draft.graph).toBeUndefined()
+    expect(previewNodes(preview!, t)).toHaveLength(2)
+  })
+})
+
+describe('previewNodes with a graph', () => {
+  const preview = readPreview({
+    preview: {
+      previewId: 'prev-graph',
+      stagedAt: 1,
+      draft: {
+        name: 'graphic',
+        tasks: [],
+        graph: {
+          protocol: 'sop-graph/v2',
+          kind: 'graph',
+          nodes: [
+            { id: 'research', definition: { id: 'agent-work', version: 1 } },
+            { id: 'verify', definition: { id: 'check-work', version: 2 } },
+            { id: 'splice', definition: { id: 'splice-work', version: 1 } },
+            { id: 'fanout', definition: { id: 'fanout-work', version: 1 } },
+            { id: 'missing', definition: { id: 'gone', version: 9 } },
+          ],
+          edges: [
+            { from: 'research', to: 'verify' },
+            { from: 'verify', to: 'splice' },
+            { from: 'research', to: 'fanout' },
+          ],
+        },
+        definitions: [
+          { id: 'agent-work', version: 1, spec: { kind: 'agent', do: 'Research it', output: 'notes' } },
+          {
+            id: 'check-work',
+            version: 2,
+            spec: {
+              kind: 'check',
+              checks: [{ id: 'claims', kind: 'model', rubric: 'Verify claims' }],
+              failureRoutes: [{ id: 'to-research', targets: [{ kind: 'node', node: 'research' }] }],
+            },
+          },
+          { id: 'splice-work', version: 1, spec: { kind: 'template', templateId: 'inner', version: 3 } },
+          { id: 'fanout-work', version: 1, spec: { kind: 'foreach', from: 'research', templateId: 'inner', version: 4 } },
+        ],
+      },
+      target: { version: 1 },
+    },
+  })
+
+  it('draws graph nodes as pending with edges derived from graph edges', () => {
+    const nodes = previewNodes(preview!, t)
+    expect(nodes.map(node => node.id)).toEqual(['research', 'verify', 'splice', 'fanout', 'missing'])
+    expect(nodes.every(node => node.status === 'pending')).toBe(true)
+    expect(nodes.find(node => node.id === 'verify')?.dependsOn).toEqual(['research'])
+    expect(nodes.find(node => node.id === 'fanout')?.dependsOn).toEqual(['research'])
+  })
+
+  it('shows kind and definition labels, and the kind-specific instruction', () => {
+    const nodes = previewNodes(preview!, t)
+    expect(nodes.find(node => node.id === 'research')?.subtitle).toBe('agent · agent-work@v1')
+    expect(nodes.find(node => node.id === 'verify')?.subtitle).toBe('check · check-work@v2')
+    expect(nodes.find(node => node.id === 'splice')?.subtitle).toBe('template · splice-work@v1')
+    expect(nodes.find(node => node.id === 'splice')?.instruction).toContain('inner')
+    expect(nodes.find(node => node.id === 'verify')?.check).toBe(true)
+    expect(nodes.find(node => node.id === 'verify')?.instruction).toBe('Verify claims')
+    expect(nodes.find(node => node.id === 'missing')?.subtitle).toBe(fill(en['templates.definitionMissing'], { id: 'gone', version: 9 }))
   })
 })
 

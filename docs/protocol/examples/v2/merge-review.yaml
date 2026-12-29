@@ -1,0 +1,13 @@
+protocol: sop-graph/v2
+kind: node-definition
+id: merge-review
+version: 1
+inputs:
+  - billing
+  - support
+outputs:
+  - summary
+spec:
+  do: |
+    Merge the branch findings that are available into one short summary.
+  output: A short summary.
