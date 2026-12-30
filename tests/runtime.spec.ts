@@ -95,9 +95,9 @@ async function fixture() {
   ctx.llm.registerAdapter(['scripted'], adapter)
   ctx.subagents.registerProvider({
     name: 'local',
-    capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+    capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
     inheritsParentContext: false,
-    prepareContinuable: () => Promise.resolve({}),
+    continuable: true,
   })
   const { agent: root } = await ctx.agents.create({
     sessionId: SessionId(`runtime-root-${Math.random().toString(36).slice(2)}`),

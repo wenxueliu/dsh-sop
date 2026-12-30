@@ -71,9 +71,9 @@ async function fixture(options: {
   ctx.llm.registerAdapter(['scripted'], adapter)
   ctx.subagents.registerProvider({
     name: 'local',
-    capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+    capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
     inheritsParentContext: false,
-    prepareContinuable: () => Promise.resolve({}),
+    continuable: true,
   })
   const nodeId = 'work'
   const definition = work('work-do')
@@ -276,9 +276,9 @@ async function checkFixture(verdict: unknown, extra: { repairBudget?: number } =
   ctx.llm.registerAdapter(['scripted'], adapter)
   ctx.subagents.registerProvider({
     name: 'local',
-    capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+    capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
     inheritsParentContext: false,
-    prepareContinuable: () => Promise.resolve({}),
+    continuable: true,
   })
   const nodeId = 'check'
   const definition = checkDefinition()

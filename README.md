@@ -16,7 +16,7 @@ Execution is what differs. harness_framework launches Codex or Claude Code over 
 
 There are two audiences, and the steps differ. **Using the plugin** needs no checkout and no `pnpm install`: you add the bundle to your profile from the plugin entry in the Web UI or one `dsh plugin` command. **Working on the plugin** means building this repository, which the [Development](#development) section covers.
 
-Either way the bundle patch adds three rows: `sop` (the `ctx.sops` service), `sop-tools` (the two model-facing tools), and `sop-skill` (the bundled `sop` skill). Requires a released `dsh >= 0.2.2-rc.3 < 0.3.0`.
+Either way the bundle patch adds three rows: `sop` (the `ctx.sops` service), `sop-tools` (the two model-facing tools), and `sop-skill` (the bundled `sop` skill). Requires a released `dsh` matching `^0.4.0-rc.2`.
 
 ### Use it: install through the plugin entry
 

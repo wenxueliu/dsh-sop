@@ -16,7 +16,7 @@ dsh-sop 是 [harness_framework](https://github.com/wenxueliu/harness_framework) 
 
 这里有两类人，步骤并不相同。**使用插件**不需要 clone 仓库、也不需要 `pnpm install`：在 Web UI 的插件入口点几下，或者一条 `dsh plugin` 命令即可。**开发这个插件**才需要构建本仓库，见[开发](#开发)一节。
 
-两种方式下，bundle patch 都会插入三行：`sop`（即 `ctx.sops` 服务）、`sop-tools`（两个面向模型的工具）和 `sop-skill`（内置的 `sop` 技能）。需要已发布的 `dsh >= 0.2.2-rc.3 < 0.3.0`。
+两种方式下，bundle patch 都会插入三行：`sop`（即 `ctx.sops` 服务）、`sop-tools`（两个面向模型的工具）和 `sop-skill`（内置的 `sop` 技能）。需要已发布且匹配 `^0.4.0-rc.2` 的 `dsh`。
 
 ### 使用：从插件入口安装
 

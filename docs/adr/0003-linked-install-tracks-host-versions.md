@@ -1,6 +1,6 @@
 # A linked development install tracks the host's package versions
 
-During development the plugin is installed into a profile with `link:`, so Node resolves its imports from the checkout. Its `@deepseek-ai/*` packages therefore come from the plugin's own `node_modules`, not from the profile: the profile sets `autoInstallPeers: false` and never installs the plugin's peer dependencies. The plugin pins those development copies to the running dsh release (currently `0.2.2-rc.5`) so the checkout runs against the same code the host is running, and accepts duplicate module instances because Cordis addresses its protocol through `Symbol.for` symbols rather than class or module identity. Upgrading the host means bumping those pins with it.
+During development the plugin is installed into a profile with `link:`, so Node resolves its imports from the checkout. Its `@deepseek-ai/*` packages therefore come from the plugin's own `node_modules`, not from the profile: the profile sets `autoInstallPeers: false` and never installs the plugin's peer dependencies. The plugin pins those development copies to the running dsh release (currently `0.4.0-rc.2`) so the checkout runs against the same code the host is running, and accepts duplicate module instances because Cordis addresses its protocol through `Symbol.for` symbols rather than class or module identity. Upgrading the host means bumping those pins with it.
 
 **Consequences**
 

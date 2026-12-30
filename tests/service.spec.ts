@@ -61,9 +61,9 @@ describe('SopService plugin', () => {
     ctx.llm.registerAdapter(['scripted'], adapter)
     ctx.subagents.registerProvider({
       name: 'local',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
-      prepareContinuable: () => Promise.resolve({}),
+      continuable: true,
     })
     await ctx.plugin(SopService, {
       templatesDir: join(dir, 'templates'),

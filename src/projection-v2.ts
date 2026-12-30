@@ -7,7 +7,7 @@
 import { z } from 'zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import { runRecordSchema } from './model.ts'
 import type { RunRecord } from './model.ts'
 import { legacyRunCard } from './legacy-view.ts'

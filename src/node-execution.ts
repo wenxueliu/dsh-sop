@@ -31,7 +31,7 @@ import type {
 import { readNodeReport, reportPath, attemptDirectory } from './node-report.ts'
 
 /** The message source that marks an orchestrator task message inside a node Session. */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'sop-task': {
       kind: 'sop-task'
